@@ -17,9 +17,9 @@ func run(_ tool: String, _ args: [String]) {
 run("curl", ["-sS", "-i", base + "main.m3u8"])
 run("curl", ["-sS", "-i", "-m", "5", "-r", "0-31", "--output", "-", base + "picture.mp4"])
 run("curl", ["-sS", "-m", "10", "-D", "-", "-o", "whole.mp4", base + "picture"])
-run("curl", ["-sS", "-m", "10", "-D", "-", "-H", "Range: bytes=0-", "-o", "ranged.mp4", base + "picture"])
-run("ffprobe", ["-hide_banner", base + "picture"])
-run("ffprobe", ["-hide_banner", base + "main.m3u8"])
+run("curl", ["-sS", "-m", "10", "-D", "-", "-H", "Range: bytes=0-", "-o", "ranged.mp4", base + "picture", "-f", "null", "-"])
+run("ffmpeg", ["-hide_banner", "-t", "1", "-i", base + "picture", "-f", "null", "-"])
+run("ffmpeg", ["-hide_banner", "-t", "1", "-i", base + "main.m3u8", "-f", "null", "-"])
 let item = AVPlayerItem(url: URL(string: base + "main.m3u8")!), player = AVPlayer(playerItem: item)
 player.play()
 for _ in 0 ..< 20 {
