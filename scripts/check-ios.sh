@@ -27,6 +27,7 @@ play() { # clip name, more options
   for i in $(seq 1 60); do sleep 3; grep -q "piece .* lines" "$DOCS/log.txt" && break; done
   for i in 1 2 3; do sleep 2; shot "$1$i"; done
   cat "$DOCS/log.txt" | tee "$OUT/$1.txt"
+  xcrun simctl spawn "$ID" launchctl list | grep -q "$APP" || { echo "The app closed by itself with $1."; BAD=1; }
   grep -qE "piece .*[1-9][0-9]* lines" "$OUT/$1.txt" || { echo "No subtitles were made for $1."; BAD=1; }
 }
 cp "$DOCS/wide.mp4" "$DOCS/wide"; cp "$DOCS/old.mp4" "$DOCS/old"; cp "$DOCS/wide.mp4" "$DOCS/Samurai night"; cp "$DOCS/wide.mp4" "$DOCS/Late nsfw show"
@@ -68,7 +69,21 @@ kill $TV $WEB $TS || true
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo wide.mp4; sleep 40; shot apple-file; cat "$DOCS/log.txt"
 # YouTube often refuses build machines, so this one is only for information.
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -link 'https://www.youtube.com/watch?v=jNQXAC9IVRw'; sleep 45; shot youtube; echo "== youtube"; cat "$DOCS/log.txt"
-# An old programme inside a widescreen video belongs in the television, with either player.
+crashes() { # what went wrong, if the app closed by itself
+  sleep 6; for f in $(ls -t ~/Library/Logs/DiagnosticReports/Yume*.ips 2>/dev/null | head -1); do python3 - "$f" <<'PY'
+import json, sys
+t = open(sys.argv[1]).read(); d = json.loads(t[t.index("\n"):])
+print("CRASH", d.get("exception"), d.get("termination", {}).get("indicator"), d.get("asi"))
+h = d["threads"][d.get("faultingThread", 0)]; print("CRASH in", h.get("queue"))
+for f in h["frames"][:16]: print("CRASH  ", d["usedImages"][f["imageIndex"]].get("name"), f.get("symbol"), f.get("sourceFile"), f.get("sourceLine"))
+PY
+  mv "$f" "$OUT/"; done
+}
+alive() { xcrun simctl spawn "$ID" launchctl list | grep -q "$APP"; }
+# An old programme inside a widescreen video belongs in the television.
 cp "$DOCS/bars.mp4" "$DOCS/bars"
-for f in bars bars.mp4; do xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo $f; sleep 45; shot "${f/./-}"; cat "$DOCS/log.txt"; grep -q "black bars: 12" "$DOCS/log.txt" || { echo "The black bars in $f were not found."; BAD=1; }; done
+xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo bars.mp4; sleep 45; shot bars-apple; cat "$DOCS/log.txt"; grep -q "black bars: 12" "$DOCS/log.txt" || { echo "The black bars were not found."; BAD=1; }
+alive || { echo "The app closed by itself with bars.mp4."; BAD=1; }
+# Two things that are switched off until this shows that they are safe.
+for t in -try-bars -try-deinterlace; do xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player mpv -demo bars $t; sleep 30; shot "mpv$t"; alive && echo "TRY $t works" || echo "TRY $t closes the app"; crashes; done
 exit $BAD

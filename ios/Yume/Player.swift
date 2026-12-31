@@ -198,7 +198,8 @@ final class Player: ObservableObject {
         var options = [("config", "no"), ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("hwdec", "videotoolbox"), ("profile", "fast"),
                        ("keepaspect", "no"), ("osd-level", "0"), ("sid", "no"), ("sub-auto", "no"), ("idle", "yes"), ("keep-open", "yes"),
                        ("user-agent", new.headers["User-Agent"] ?? agent), ("cache", "yes"), ("demuxer-max-bytes", "96MiB"), ("demuxer-max-back-bytes", "48MiB"),
-                       ("demuxer-readahead-secs", "60"), ("network-timeout", "30"), ("cache-pause-initial", new.isLocal ? "no" : "yes"), ("cache-pause-wait", "3"), ("vd-lavc-dr", "yes"), ("audio-channels", "stereo"), ("deinterlace", "auto")]
+                       ("demuxer-readahead-secs", "60"), ("network-timeout", "30"), ("cache-pause-initial", new.isLocal ? "no" : "yes"), ("cache-pause-wait", "3"), ("vd-lavc-dr", "yes"), ("audio-channels", "stereo")]
+        if CommandLine.arguments.contains("-try-deinterlace") { options.append(("deinterlace", "auto")) } // crashed or not? only for the check
         if quickly { options += [("profile", "low-latency"), ("cache", "no"), ("demuxer-readahead-secs", "0.5"), ("audio-buffer", "0.15")] }
         if let r = new.headers["Referer"] { options.append(("referrer", r)) }
         let saved = UserDefaults.standard.double(forKey: "at.\(new.key)")
@@ -209,6 +210,8 @@ final class Player: ObservableObject {
         apply()
         m.command(["loadfile", new.url], wait: false)
         var added = false, tick = 0
+        let tryBars = CommandLine.arguments.contains("-try-bars") // only for the check
+        if new.courier != nil { beat = Task { [weak self] in await self?.glance(at: new) } }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 0.1, repeating: 0.1, leeway: .milliseconds(20))
         t.setEventHandler { [weak self] in
@@ -227,7 +230,7 @@ final class Player: ObservableObject {
             guard tick % 5 == 1 else { Task { @MainActor in if self?.mpv === m { self?.time = now } }; return }
             let length = m.num("duration"), shape = m.num("video-params/aspect"), waits = m.flag("paused-for-cache") || m.flag("seeking") || m.str("time-pos").isEmpty, eof = m.flag("eof-reached")
             let own = m.str("sub-text")
-            if Player.dueForBars(tick / 10 * 10 + (tick % 10 == 1 ? 0 : 1)), !waits, !quickly { let b = m.bars(); Task { @MainActor in if self?.mpv === m { self?.noticed(b) } } }
+            if tryBars, tick % 20 == 11, !waits { let b = m.bars(); Task { @MainActor in if self?.mpv === m { self?.noticed(b) } } }
             let raw = tick % 20 == 1 ? m.json("track-list") as? [[String: Any]] : nil
             func tracks(_ type: String) -> [AudioTrack]? {
                 raw?.filter { $0["type"] as? String == type }.map { t in
@@ -267,6 +270,26 @@ final class Player: ObservableObject {
         seen = (seen + [b]).suffix(5)
         let new = UserDefaults.standard.object(forKey: "trim") as? Bool == false ? Bars() : Bars.agree(seen)
         if abs(new.x - bars.x) > 0.006 || abs(new.y - bars.y) > 0.006 { bars = new; Log.write(String(format: "black bars: %.1f%% at the sides, %.1f%% above and below", new.x * 100, new.y * 100)) }
+    }
+    /// Looks at a few pictures of a YouTube video with Apple's tools, apart from the player.
+    private func glance(at new: Item) async {
+        guard let u = URL(string: new.url) else { return }
+        try? await Task.sleep(for: .seconds(4)) // the player goes first
+        let maker = AVAssetImageGenerator(asset: AVURLAsset(url: u, options: ["AVURLAssetOverrideMIMETypeKey": "video/mp4"]))
+        maker.maximumSize = CGSize(width: 480, height: 480)
+        for part in [0.12, 0.27, 0.41, 0.58, 0.73, 0.86] {
+            guard !Task.isCancelled, item == new, duration > 0 else { return }
+            guard let picture = try? await maker.image(at: CMTime(seconds: duration * part, preferredTimescale: 600)).image else { continue }
+            let w = picture.width, h = picture.height
+            var bytes = [UInt8](repeating: 0, count: w * h * 4)
+            let found = bytes.withUnsafeMutableBytes { raw -> Bars? in
+                guard let c = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+                c.draw(picture, in: CGRect(x: 0, y: 0, width: w, height: h))
+                return Bars.look(raw.baseAddress!, width: w, height: h, stride: w * 4)
+            }
+            if !Task.isCancelled, item == new { noticed(found) }
+        }
     }
     /// Often at first, rarely later.
     private nonisolated static func dueForBars(_ tick: Int) -> Bool { tick < 300 ? tick % 20 == 10 : tick % 200 == 10 }
