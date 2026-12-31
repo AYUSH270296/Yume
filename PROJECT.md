@@ -31,11 +31,13 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [ ] Windows with NVIDIA or AMD graphics
 - [ ] Processors without AVX2
 
-**Next: iPhone**
+**iPhone: written, first builds pending**
 - [ ] Player for files, IPTV and YouTube
-- [ ] Whisper on the Neural Engine, with a larger model as the default and lighter ones to choose from
-- [ ] Work in bursts and slow down when iOS reports that the phone is getting warm
+- [ ] Whisper on the Neural Engine. The default for iPhone 14 and newer is the full large model (947 MB); lighter ones can be chosen
+- [ ] Works in short bursts, then rests, and slows down when iOS reports that the phone is getting warm
 - [ ] An unsigned IPA built here, for installing with AltStore, SideStore or Sideloadly
+- [ ] Tried on a real iPhone, for speed and above all for heat
+- [ ] The rakugo theatre, which so far exists only on the computer
 
 **Ideas for later**
 - [ ] A separate translation model, for better English than Whisper alone gives
@@ -54,6 +56,7 @@ What that means in practice: much of the testing happens in simulated surroundin
 | `desktop/*.go` | The app: opens videos, plans which piece to listen to next, starts the engines, talks to the player |
 | `desktop/assets/yume.lua`, `room.glsl` | What you see: screens, menus, the room |
 | `desktop/art/` | Programs that draw every picture |
+| `ios/Yume/` | The iPhone app, in Swift. Speech runs through WhisperKit, playback through mpv |
 | `scripts/` | Builds for each system |
 | mpv | Plays the video |
 | whisper.cpp | Turns speech into text, as a separate program |

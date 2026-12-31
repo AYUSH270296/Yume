@@ -3,3 +3,5 @@ dist/
 *.syso
 .DS_Store
 __pycache__/
+ios/Yume.xcodeproj/
+ios/Yume/Info.plist

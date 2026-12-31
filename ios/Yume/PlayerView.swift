@@ -1,0 +1,183 @@
+import SwiftUI
+
+struct PlayerView: View {
+    @ObservedObject var home: Home
+    @ObservedObject var player: Player
+    @ObservedObject var subs: Subtitler
+    @ObservedObject var models: Models
+    @State private var controls = true
+    @State private var hide: Task<Void, Never>?
+    @State private var drag: Double?
+    @State private var menu = false
+    @AppStorage("room") private var room = true
+    @AppStorage("subs.size") private var size = 1.0
+
+    // The glass of the television, as parts of the picture of the room.
+    private let glass = CGRect(x: 0.232, y: 0.055, width: 0.480, height: 0.640)
+
+    var body: some View {
+        GeometryReader { g in
+            let inRoom = room && player.aspect > 1 && player.aspect < 1.5 && g.size.width > g.size.height && !player.fill
+            let place = inRoom ? glassFrame(g.size) : CGRect(origin: .zero, size: g.size)
+            ZStack(alignment: .topLeading) {
+                Color.black
+                if inRoom { // a still picture: nothing to redraw, so it costs no battery
+                    Image("room.jpg").resizable().frame(width: g.size.width, height: roomHeight(g.size)).accessibilityHidden(true)
+                }
+                VideoView(layer: player.layer).frame(width: place.width, height: place.height)
+                    .clipShape(.rect(cornerRadius: inRoom ? place.height * 0.045 : 0)).offset(x: place.minX, y: place.minY)
+                caption(place, g).allowsHitTesting(false)
+            }
+            .contentShape(.rect)
+            .onTapGesture(count: 2) { p in player.skip(p.x < g.size.width / 2 ? -10 : 10) }
+            .onTapGesture { show(!controls) }
+            .overlay { if controls || player.problem != nil { panel(g) } }
+        }
+        .ignoresSafeArea()
+        .statusBarHidden()
+        .persistentSystemOverlays(controls ? .automatic : .hidden)
+        .background(.black)
+        .onAppear { show(true) }
+        .sheet(isPresented: $menu) { OptionsView(player: player, subs: subs, models: models, room: $room, size: $size).presentationDetents([.medium, .large]) }
+    }
+
+    private func roomHeight(_ s: CGSize) -> CGFloat { max(s.width * 9 / 16, s.height) }
+    private func glassFrame(_ s: CGSize) -> CGRect {
+        let h = roomHeight(s)
+        return CGRect(x: glass.minX * s.width, y: glass.minY * h, width: glass.width * s.width, height: glass.height * h)
+    }
+
+    private func caption(_ place: CGRect, _ g: GeometryProxy) -> some View {
+        // Where the picture really is, so that lines sit on it rather than below it.
+        let h = player.aspect > 0 && !player.fill ? min(place.height, place.width / player.aspect) : place.height
+        let bottom = place.midY + h / 2
+        let points = max(15, min(place.width / 30, 26)) * size
+        return VStack(spacing: 6) {
+            if let n = subs.note { Text(n).font(.footnote).padding(.horizontal, 12).padding(.vertical, 6).background(Look.night.opacity(0.75), in: .capsule) }
+            if !subs.text.isEmpty {
+                Text(subs.text).font(.system(size: points, weight: .semibold)).multilineTextAlignment(.center).foregroundStyle(.white)
+                    .shadow(color: .black, radius: 1, x: 1, y: 1).shadow(color: .black, radius: 3)
+            }
+        }
+        .frame(width: max(place.width * 0.92, 1)).frame(maxHeight: .infinity, alignment: .bottom)
+        .frame(height: max(min(bottom, g.size.height - (controls ? 96 : 14)) - h * 0.04, 1), alignment: .bottom)
+        .offset(x: place.minX + place.width * 0.04)
+    }
+
+    private func show(_ on: Bool) {
+        withAnimation(.easeOut(duration: 0.2)) { controls = on }
+        hide?.cancel()
+        guard on else { return }
+        hide = Task {
+            try? await Task.sleep(for: .seconds(3.5))
+            if !Task.isCancelled, drag == nil, player.wantsToPlay, player.problem == nil { withAnimation(.easeOut(duration: 0.4)) { controls = false } }
+        }
+    }
+
+    private func panel(_ g: GeometryProxy) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 18) {
+                button("xmark", "Close") { home.close() }
+                Text(player.item?.title ?? "").font(.system(.headline, design: .serif)).lineLimit(1)
+                Spacer()
+                button(player.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", "Fill the screen") { player.fill.toggle(); show(true) }
+                button("captions.bubble", "Subtitles and sound") { menu = true }
+            }
+            Spacer()
+            if let p = player.problem { Text(p).padding().background(Look.panel, in: .rect(cornerRadius: 14)) } else {
+                HStack(spacing: 44) {
+                    button("gobackward.10", "Back 10 seconds", 26) { player.skip(-10); show(true) }
+                    button(player.wantsToPlay ? "pause.fill" : "play.fill", player.wantsToPlay ? "Pause" : "Play", 38) { player.toggle(); show(true) }
+                    button("goforward.10", "Forward 10 seconds", 26) { player.skip(10); show(true) }
+                }
+            }
+            Spacer()
+            if player.duration > 0 { timeline }
+        }
+        .padding(.horizontal, max(20, g.safeAreaInsets.leading + 8)).padding(.top, max(14, g.safeAreaInsets.top + 6)).padding(.bottom, max(14, g.safeAreaInsets.bottom + 4))
+        .background { LinearGradient(colors: [.black.opacity(0.55), .clear, .clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false) }
+        .transition(.opacity)
+    }
+
+    private var timeline: some View {
+        let now = drag ?? player.time
+        return HStack(spacing: 12) {
+            Text(clock(now)).monospacedDigit().font(.footnote)
+            GeometryReader { b in
+                let x = { (t: Double) in b.size.width * min(max(t / player.duration, 0), 1) }
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.25)).frame(height: 5)
+                    ForEach(Array(subs.done.enumerated()), id: \.offset) { _, s in // the part that has subtitles
+                        Capsule().fill(Look.gold.opacity(0.45)).frame(width: max(x(s.b) - x(s.a), 0), height: 5).offset(x: x(s.a))
+                    }
+                    Capsule().fill(Look.red).frame(width: x(now), height: 5)
+                    Circle().fill(Look.gold).frame(width: 16, height: 16).offset(x: x(now) - 8)
+                }
+                .frame(maxHeight: .infinity).contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { drag = min(max($0.location.x / b.size.width, 0), 1) * player.duration }
+                    .onEnded { _ in if let d = drag { player.seek(d) }; drag = nil; show(true) })
+            }.frame(height: 32)
+            .accessibilityElement().accessibilityLabel("Position").accessibilityValue(clock(now))
+            .accessibilityAdjustableAction { player.skip($0 == .increment ? 10 : -10) }
+            Text(clock(player.duration)).monospacedDigit().font(.footnote)
+        }
+    }
+
+    private func button(_ icon: String, _ name: String, _ size: CGFloat = 19, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Image(systemName: icon).font(.system(size: size, weight: .semibold)).frame(width: max(44, size + 20), height: max(44, size + 20)).contentShape(.rect) }
+            .foregroundStyle(.white).accessibilityLabel(name)
+    }
+
+    private func clock(_ t: Double) -> String {
+        let s = Int(max(0, t))
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+struct OptionsView: View {
+    @ObservedObject var player: Player
+    @ObservedObject var subs: Subtitler
+    @ObservedObject var models: Models
+    @Binding var room: Bool
+    @Binding var size: Double
+    @State private var choose = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Subtitles") {
+                    Toggle("Write subtitles", isOn: $subs.on)
+                    Picker("Spoken language", selection: $subs.language) {
+                        Text("Recognise it").tag("auto")
+                        ForEach(Languages.common, id: \.self) { Text(Languages.name($0) ?? $0).tag($0) }
+                    }
+                    Picker("Show", selection: $subs.translate) { Text("In English").tag(true); Text("As spoken").tag(false) }
+                    if subs.translate && !models.chosen.translates { Text("The chosen model cannot translate, so subtitles stay in the spoken language.").font(.footnote).foregroundStyle(.orange) }
+                    Toggle("Wait, so they are never late", isOn: $subs.wait)
+                    Picker("Size", selection: $size) { Text("Small").tag(0.85); Text("Normal").tag(1.0); Text("Large").tag(1.3) }
+                    Button("Model: \(models.chosen.name)") { choose = true }
+                    if let u = subs.srt { ShareLink("Save as .srt", item: u) }
+                }
+                if !player.subtitleTracks.isEmpty {
+                    Section("Subtitles in this video") {
+                        row("Yume's subtitles", player.ownTrack == nil) { player.useOwn(nil) }
+                        ForEach(player.subtitleTracks) { t in row(t.name, player.ownTrack == t.id) { player.useOwn(t) } }
+                    }
+                }
+                if player.audioTracks.count > 1 { Section("Sound") { ForEach(player.audioTracks) { t in row(t.name, t.selected) { player.choose(t) } } } }
+                Section {
+                    Picker("Effort", selection: $subs.power) { ForEach(Power.allCases, id: \.self) { Text($0.name).tag($0) } }
+                    Toggle("Old television for 4:3 shows", isOn: $room)
+                } header: { Text("Phone") } footer: { Text("Yume works ahead in short bursts and then rests. It slows down when the phone gets warm or is in Low Power Mode.") }
+            }
+            .navigationTitle(player.item?.title ?? "").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
+            .sheet(isPresented: $choose) { ModelsView(models: models) }
+        }
+    }
+
+    private func row(_ t: String, _ on: Bool, _ act: @escaping () -> Void) -> some View {
+        Button { act(); dismiss() } label: { HStack { Text(t); Spacer(); if on { Image(systemName: "checkmark") } } }.foregroundStyle(.white)
+    }
+}

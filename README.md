@@ -47,7 +47,7 @@
 | **Windows 10/11** (64-bit) | Earlier versions were used on one laptop with Intel Iris Xe graphics. The newest version has only been checked in Wine. NVIDIA and AMD cards have not been tried. |
 | **Mac, Intel** (macOS 15 or newer) | Builds. Nobody has reported running it yet. |
 | **Mac, Apple silicon** (macOS 15 or newer) | New build, not tried yet. |
-| **iPhone** | In progress, see [PROJECT.md](PROJECT.md). |
+| **iPhone** (iOS 18 or newer) | Early version. Never run on a real iPhone yet, so its speed and warmth are unknown. |
 
 If you try one of the untested ones, please open an issue and say how it went, also when it works.
 
@@ -69,10 +69,13 @@ To build your own copy, fork this repository and turn on Actions in your fork, o
 scripts/build-windows.sh        # on Ubuntu 24.04 or WSL, makes dist/Yume-Setup.exe
 scripts/build-mac.sh arm64      # on a Mac with Apple silicon
 scripts/build-mac.sh x86_64     # on an Intel Mac
+scripts/build-ios.sh            # on a Mac with Xcode, makes dist/Yume.ipa
 ```
 
 **First start on Windows:** at the blue warning choose *More info*, then *Run anyway*.
 **First start on a Mac:** drag Yume to Applications, then run `xattr -dr com.apple.quarantine /Applications/Yume.app` once in Terminal.
+
+**On an iPhone:** the `.ipa` is unsigned. Install it with AltStore, SideStore or Sideloadly, which sign it with your own Apple ID. With a free Apple ID the app stops opening after 7 days until you refresh it, and only a few apps can be installed this way at once. The recommended model needs 947 MB, plus 216 MB for a small helper model, and iOS prepares it for several minutes the first time.
 
 ## Privacy
 
@@ -80,6 +83,6 @@ Speech is recognised on your computer. Yume has no account, no advertising and n
 
 ## Thanks and licence
 
-Yume stands on [mpv](https://github.com/mpv-player/mpv) for playback, [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and OpenAI's Whisper for speech, [Silero VAD](https://github.com/snakers4/silero-vad), [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [Deno](https://github.com/denoland/deno).
+Yume stands on [mpv](https://github.com/mpv-player/mpv) for playback, [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and OpenAI's Whisper for speech, [Silero VAD](https://github.com/snakers4/silero-vad), [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [Deno](https://github.com/denoland/deno). The iPhone app uses [WhisperKit](https://github.com/argmaxinc/WhisperKit), [MPVKit](https://github.com/mpvkit/MPVKit) and [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit).
 
 Licensed under the [GNU GPL 3.0](LICENSE). The parts it uses keep their own licences, see [desktop/licenses](desktop/licenses).

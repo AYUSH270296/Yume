@@ -35,3 +35,23 @@ jobs:
       - run: scripts/build-mac.sh ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with: { name: "Yume-Mac-${{ matrix.arch }}", path: dist/*.dmg }
+  iphone:
+    name: iPhone app (unsigned)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install --quiet xcodegen
+      - run: scripts/build-ios.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: Yume-iPhone, path: dist/Yume.ipa }
+  iphone-check:
+    name: iPhone app in the simulator
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install --quiet xcodegen ffmpeg
+      - run: scripts/check-ios.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iPhone-check, path: dist/check }

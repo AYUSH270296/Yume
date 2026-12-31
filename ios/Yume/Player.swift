@@ -1,0 +1,233 @@
+import AVFoundation
+import Libmpv
+import SwiftUI
+import YouTubeKit
+
+/// What to play.
+struct Item: Identifiable, Equatable {
+    var id: String { key }
+    var title: String
+    var url: String
+    var audio: String? = nil      // YouTube sends sound and picture separately
+    var key: String               // recognises the video next time
+    var headers: [String: String] = [:]
+    var scoped: URL? = nil        // a file outside the app needs permission while it plays
+    var isLocal: Bool { !url.contains("://") || url.hasPrefix("file://") }
+    var isYouTube: Bool { key.hasPrefix("youtube:") }
+    /// Streams are listened to through the player's own buffer, because many IPTV accounts allow only one connection.
+    var fromBuffer: Bool { !isLocal && audio == nil }
+}
+
+struct AudioTrack: Identifiable, Equatable { let id: Int; let name, lang: String; let selected: Bool; let picture: Bool }
+
+@MainActor
+final class Player: ObservableObject {
+    @Published private(set) var item: Item?
+    @Published private(set) var time = 0.0
+    @Published private(set) var duration = 0.0
+    @Published private(set) var wantsToPlay = true
+    @Published private(set) var buffering = true
+    @Published private(set) var aspect = 0.0
+    @Published private(set) var audioTracks: [AudioTrack] = []
+    @Published private(set) var problem: String?
+    @Published var fill = false { didSet { send("set", "panscan", fill ? "1" : "0") } }
+
+    @Published private(set) var layer = VideoLayer()
+    @Published private(set) var subtitleTracks: [AudioTrack] = []
+    @Published private(set) var ownText = "" // subtitles that came with the video
+    private(set) var ownTrack: Int?
+    /// Everything that reads from mpv happens here, never on the main thread.
+    nonisolated let queue = DispatchQueue(label: "yume.mpv", qos: .userInitiated)
+    private(set) var mpv: MPV?
+    private var ticker: DispatchSourceTimer?
+    private var holding = false
+    private var background = false
+    private(set) var ended = false
+
+    func open(_ new: Item) {
+        close()
+        problem = nil; time = 0; duration = 0; aspect = 0; buffering = true; wantsToPlay = true; holding = false; ended = false; audioTracks = []; subtitleTracks = []; ownText = ""; ownTrack = nil; fill = false
+        let layer = VideoLayer() // a new one each time, the old player may still be drawing on its own
+        self.layer = layer
+        if let u = new.scoped { _ = u.startAccessingSecurityScopedResource() }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let size = max(UIScreen.main.nativeBounds.width, UIScreen.main.nativeBounds.height)
+        layer.contentsScale = UIScreen.main.nativeScale
+        layer.framebufferOnly = true
+        layer.backgroundColor = UIColor.black.cgColor
+        var options = [("config", "no"), ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("hwdec", "videotoolbox"), ("profile", "fast"),
+                       ("video-rotate", "no"), ("ytdl", "no"), ("osc", "no"), ("osd-level", "0"), ("sid", "no"), ("sub-auto", "no"), ("idle", "yes"), ("keep-open", "yes"),
+                       ("user-agent", new.headers["User-Agent"] ?? agent), ("cache", "yes"), ("demuxer-max-bytes", "96MiB"), ("demuxer-max-back-bytes", "48MiB"),
+                       ("demuxer-readahead-secs", "60"), ("network-timeout", "30"), ("vd-lavc-dr", "yes"), ("audio-channels", "stereo")]
+        if let r = new.headers["Referer"] { options.append(("referrer", r)) }
+        let saved = UserDefaults.standard.double(forKey: "at.\(new.key)")
+        if saved > 20 && !new.fromBuffer { options.append(("start", "\(saved - 3)")) }
+        guard let m = MPV(options, wid: UnsafeRawPointer(Unmanaged.passUnretained(layer).toOpaque())) else { problem = "The player did not start."; return }
+        mpv = m
+        item = new
+        UIApplication.shared.isIdleTimerDisabled = true
+        Log.write("open \(new.isLocal ? "file" : new.isYouTube ? "YouTube" : "stream"), screen \(Int(size))")
+        m.command(["loadfile", new.url], wait: false)
+        var added = false, tick = 0
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + 0.1, repeating: 0.1, leeway: .milliseconds(20))
+        t.setEventHandler { [weak self] in
+            while let e = mpv_wait_event(m.handle, 0)?.pointee, e.event_id != MPV_EVENT_NONE {
+                if e.event_id == MPV_EVENT_FILE_LOADED, let a = new.audio, !added { added = true; m.command(["audio-add", a, "select"], wait: false) }
+                if e.event_id == MPV_EVENT_END_FILE {
+                    let end = e.data.assumingMemoryBound(to: mpv_event_end_file.self).pointee
+                    if end.reason == MPV_END_FILE_REASON_ERROR {
+                        let why = String(cString: mpv_error_string(end.error))
+                        Task { @MainActor in self?.failed(why, m) }
+                    }
+                }
+            }
+            tick += 1
+            let now = m.num("time-pos")
+            guard tick % 5 == 1 else { Task { @MainActor in if self?.mpv === m { self?.time = now } }; return }
+            let length = m.num("duration"), shape = m.num("video-params/aspect"), waits = m.flag("paused-for-cache") || m.flag("seeking") || m.str("time-pos").isEmpty, eof = m.flag("eof-reached")
+            let own = m.str("sub-text")
+            let raw = tick % 20 == 1 ? m.json("track-list") as? [[String: Any]] : nil
+            func tracks(_ type: String) -> [AudioTrack]? {
+                raw?.filter { $0["type"] as? String == type }.map { t in
+                    let lang = t["lang"] as? String ?? "", id = t["id"] as? Int ?? 1
+                    return AudioTrack(id: id, name: (t["title"] as? String) ?? Languages.name(lang) ?? "Track \(id)", lang: lang, selected: t["selected"] as? Bool ?? false,
+                                      picture: ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"].contains(t["codec"] as? String ?? ""))
+                }
+            }
+            let sounds = tracks("audio"), subs = tracks("sub")
+            Task { @MainActor in
+                guard let self, self.mpv === m else { return }
+                self.time = now
+                if self.duration != length { self.duration = length }
+                if abs(self.aspect - shape) > 0.01, shape > 0 { self.aspect = shape }
+                if self.buffering != waits { self.buffering = waits }
+                self.ended = eof
+                if let sounds, sounds != self.audioTracks { self.audioTracks = sounds }
+                if let subs, subs != self.subtitleTracks { self.subtitleTracks = subs }
+                if self.ownText != own { self.ownText = own }
+            }
+        }
+        t.resume()
+        ticker = t
+    }
+
+    private func failed(_ why: String, _ m: MPV) {
+        guard mpv === m else { return }
+        Log.write("could not play: \(why)")
+        problem = "This video could not be played (\(why))."
+    }
+
+    func close() {
+        guard let m = mpv, let old = item else { return }
+        if duration > 60 { UserDefaults.standard.set(ended || time > duration - 30 ? 0 : time, forKey: "at.\(old.key)") }
+        ticker?.cancel(); ticker = nil
+        mpv = nil; item = nil
+        let drawing = layer
+        queue.async { m.close(); _ = drawing; DispatchQueue.main.async { old.scoped?.stopAccessingSecurityScopedResource() } }
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    private func send(_ args: String...) { mpv?.command(args, wait: false) }
+    private func apply() {
+        send("set", "pause", wantsToPlay && !holding && !background ? "no" : "yes")
+        UIApplication.shared.isIdleTimerDisabled = wantsToPlay && item != nil
+    }
+
+    func toggle() {
+        if ended { seek(0); wantsToPlay = true } else { wantsToPlay.toggle() }
+        apply()
+    }
+    /// Pauses until the subtitles are ready, without changing what the viewer asked for.
+    func hold(_ on: Bool) { if on != holding { holding = on; apply() } }
+    func seek(_ t: Double) { let t = max(0, duration > 0 ? min(t, duration - 0.5) : t); time = t; ended = false; send("seek", "\(t)", "absolute+exact") }
+    func skip(_ by: Double) { seek(time + by) }
+    func choose(_ t: AudioTrack) { send("set", "aid", "\(t.id)") }
+
+    /// Shows subtitles that came with the video, or nil for Yume's own.
+    func useOwn(_ t: AudioTrack?) {
+        ownTrack = t?.id
+        send("set", "sub-visibility", t?.picture == true ? "yes" : "no") // text is drawn by the app itself
+        send("set", "sid", t.map { "\($0.id)" } ?? "no")
+    }
+
+    /// Asks mpv something, away from the main thread.
+    func ask<T>(_ f: @escaping (MPV) throws -> T) async throws -> T {
+        guard let m = mpv else { throw CancellationError() }
+        return try await withCheckedThrowingContinuation { c in queue.async { c.resume(with: Result { try f(m) }) } }
+    }
+
+    /// iOS takes the screen away in the background, so the picture stops there.
+    func scene(active: Bool) {
+        guard mpv != nil, background == active else { return }
+        background = !active
+        send("set", "vid", active ? "auto" : "no")
+        if !active { wantsToPlay = false }
+        apply()
+    }
+}
+
+/// Works around drawables that shrink to 1x1 (github.com/mpv-player/mpv/pull/13651).
+final class VideoLayer: CAMetalLayer {
+    override var drawableSize: CGSize {
+        get { super.drawableSize }
+        set { if newValue.width > 1 && newValue.height > 1 { super.drawableSize = newValue } }
+    }
+    override var wantsExtendedDynamicRangeContent: Bool {
+        get { super.wantsExtendedDynamicRangeContent }
+        set {
+            if Thread.isMainThread { super.wantsExtendedDynamicRangeContent = newValue } else { DispatchQueue.main.sync { super.wantsExtendedDynamicRangeContent = newValue } }
+        }
+    }
+}
+
+struct VideoView: UIViewRepresentable {
+    let layer: VideoLayer
+    final class Host: UIView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            layer.sublayers?.forEach { $0.frame = bounds }
+            CATransaction.commit()
+        }
+    }
+    func makeUIView(context: Context) -> Host { let v = Host(); v.isUserInteractionEnabled = false; v.clipsToBounds = true; v.layer.addSublayer(layer); return v }
+    func updateUIView(_ v: Host, context: Context) { if layer.superlayer !== v.layer { v.layer.sublayers?.forEach { $0.removeFromSuperlayer() }; v.layer.addSublayer(layer) }; v.setNeedsLayout() }
+}
+
+enum YouTubeLink {
+    static func id(_ s: String) -> String? {
+        guard let u = URLComponents(string: s), let host = u.host?.lowercased() else { return nil }
+        let parts = u.path.split(separator: "/").map(String.init)
+        var v: String?
+        if host == "youtu.be" { v = parts.first }
+        if host == "youtube.com" || host.hasSuffix(".youtube.com") {
+            v = u.queryItems?.first { $0.name == "v" }?.value
+            if v == nil, parts.count > 1, ["shorts", "live", "embed"].contains(parts[0]) { v = parts[1] }
+        }
+        return v.flatMap { $0.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil ? $0 : nil }
+    }
+
+    /// Finds the picture and the sound of a video. Only formats this phone decodes in hardware, to stay cool.
+    static func resolve(_ id: String) async throws -> Item {
+        let video = YouTube(videoID: id, methods: [.local])
+        let title = (try? await video.metadata)?.title ?? "YouTube"
+        if let live = try? await video.livestreams.first(where: { $0.streamType == .hls }) { return Item(title: title, url: live.url.absoluteString, key: "live:\(id)") }
+        let all = try await video.streams.filter(\.isNativelyPlayable)
+        let picture = all.filter { $0.includesVideoTrack && !$0.includesAudioTrack && $0.videoCodec == .avc1 && ($0.videoResolution ?? 0) <= 1080 }.max { ($0.videoResolution ?? 0, $0.bitrate ?? 0) < ($1.videoResolution ?? 0, $1.bitrate ?? 0) }
+        let sound = all.filter { $0.includesAudioTrack && !$0.includesVideoTrack }.max { ($0.bitrate ?? 0) < ($1.bitrate ?? 0) }
+        if let picture, let sound {
+            try await picture.waitUntilAvailable(); try await sound.waitUntilAvailable()
+            return Item(title: title, url: picture.url.absoluteString, audio: sound.url.absoluteString, key: "youtube:\(id)")
+        }
+        guard let both = all.filter(\.includesVideoAndAudioTrack).max(by: { ($0.videoResolution ?? 0) < ($1.videoResolution ?? 0) }) else { throw Failure("YouTube did not give this video to Yume.") }
+        try await both.waitUntilAvailable()
+        return Item(title: title, url: both.url.absoluteString, audio: nil, key: "youtube:\(id)")
+    }
+}
+
+enum Languages {
+    static let common = ["ja", "ko", "zh", "en", "es", "fr", "de", "it", "pt", "ru", "hi", "ar", "th", "tr", "id", "vi"]
+    static func name(_ code: String) -> String? { code.isEmpty ? nil : Locale(identifier: "en").localizedString(forLanguageCode: code) }
+}
