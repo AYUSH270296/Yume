@@ -8,6 +8,7 @@ struct YumeApp: App {
 }
 
 enum Look {
+    static let scene = Image(uiImage: UIImage(named: "scene.jpg") ?? UIImage()), room = Image(uiImage: UIImage(named: "room.jpg") ?? UIImage())
     static let night = Color(red: 0.07, green: 0.05, blue: 0.10), panel = Color(red: 0.13, green: 0.09, blue: 0.18)
     static let gold = Color(red: 1.0, green: 0.86, blue: 0.68), red = Color(red: 0.80, green: 0.20, blue: 0.27)
 }
@@ -81,6 +82,8 @@ struct RootView: View {
     private func demo() async {
         let a = ProcessInfo.processInfo.arguments
         if a.contains("-light") { home.models.get(.light) }
+        if a.contains("-best") { home.models.get(.best) }
+        if a.contains("-landscape"), let w = UIApplication.shared.connectedScenes.first as? UIWindowScene { w.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) }
         guard let i = a.firstIndex(of: "-demo"), a.count > i + 1 else { return }
         home.open(file: URL.documentsDirectory.appending(path: a[i + 1]))
     }
@@ -114,7 +117,7 @@ struct StartView: View {
 
     private func wide(_ g: GeometryProxy) -> some View {
         ZStack(alignment: .topTrailing) {
-            Image("scene.jpg").resizable().aspectRatio(contentMode: .fill).frame(width: g.size.width, height: g.size.height, alignment: .top).clipped()
+            Look.scene.resizable().aspectRatio(contentMode: .fill).frame(width: g.size.width, height: g.size.height, alignment: .top).clipped()
                 .accessibilityLabel("Yume")
             buttons.frame(width: g.size.width * 0.42).padding(.trailing, g.size.width * 0.035).padding(.top, min(g.size.width * 9 / 16 * 0.5, g.size.height - 176))
         }
@@ -124,7 +127,7 @@ struct StartView: View {
         let top = min(g.size.height * 0.56, g.size.width * 1.12)
         return VStack(spacing: 0) {
             // Only the left part of the wide picture, with the maiko in front of the moon.
-            Image("scene.jpg").resizable().frame(width: top * 16 / 9, height: top).offset(x: g.size.width / 2 - top * 16 / 9 * 0.325)
+            Look.scene.resizable().frame(width: top * 16 / 9, height: top).offset(x: g.size.width / 2 - top * 16 / 9 * 0.325)
                 .frame(width: g.size.width, height: top, alignment: .leading).clipped().accessibilityHidden(true)
             VStack(spacing: 18) {
                 HStack(alignment: .firstTextBaseline, spacing: 14) {

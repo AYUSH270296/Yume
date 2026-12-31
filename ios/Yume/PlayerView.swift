@@ -22,7 +22,7 @@ struct PlayerView: View {
             ZStack(alignment: .topLeading) {
                 Color.black
                 if inRoom { // a still picture: nothing to redraw, so it costs no battery
-                    Image("room.jpg").resizable().frame(width: g.size.width, height: roomHeight(g.size)).accessibilityHidden(true)
+                    Look.room.resizable().frame(width: g.size.width, height: roomHeight(g.size)).accessibilityHidden(true)
                 }
                 VideoView(layer: player.layer).frame(width: place.width, height: place.height)
                     .clipShape(.rect(cornerRadius: inRoom ? place.height * 0.045 : 0)).offset(x: place.minX, y: place.minY)
