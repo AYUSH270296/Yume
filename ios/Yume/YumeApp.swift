@@ -96,6 +96,11 @@ struct RootView: View {
             do { home.play(try await YouTubeLink.item(["picture": p, "sound": s], title: "Pair", key: "youtube:pair")) } catch { Log.write("pair: \(error.localizedDescription)") }
             return
         }
+        // A finished video as a stream with separate sound, the other way YouTube sends them.
+        if let i = a.firstIndex(of: "-tube"), a.count > i + 1, let u = URL(string: a[i + 1]) {
+            do { let m = try await Manifest(u); Log.write("tube: live \(m.live), \(m.note)"); home.play(try await YouTubeLink.item([:], m, title: "Tube", key: "youtube:tube")) } catch { Log.write("tube: \(error.localizedDescription)") }
+            return
+        }
         if let i = a.firstIndex(of: "-link"), a.count > i + 1 { return home.open(link: a[i + 1]) }
         guard let i = a.firstIndex(of: "-demo"), a.count > i + 1 else { return }
         home.open(file: URL.documentsDirectory.appending(path: a[i + 1]))

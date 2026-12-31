@@ -228,6 +228,7 @@ struct OptionsView: View {
                     Picker("Rakugo theatre", selection: $theatre) { Text("For period dramas").tag(When.auto); Text("Always").tag(When.always); Text("Never").tag(When.never) }
                     Toggle("Greetings and cheeky visitor", isOn: $visitors)
                 } header: { Text("Look") } footer: { Text("The theatre opens when a video starts and says goodbye when you leave early.") }
+                Section { ShareLink("Send the log", item: Log.url) } footer: { Text("If something goes wrong with this video, send this file. It contains no titles and no addresses.") }
                 Section {
                     Picker("Effort", selection: $subs.power) { ForEach(Power.allCases, id: \.self) { Text($0.name).tag($0) } }
                     Toggle("Remove black bars inside videos", isOn: $trim)

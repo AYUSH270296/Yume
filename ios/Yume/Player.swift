@@ -14,7 +14,7 @@ struct Item: Identifiable, Equatable {
     var headers: [String: String] = [:]
     var scoped: URL? = nil        // a file outside the app needs permission while it plays
     var backup: String? = nil     // the same video, simpler, in case there is no picture
-    var smooth: String? = nil     // the same video as one stream for Apple's player
+    var ways: [String] = []       // the same video as streams for Apple's player, the best way first
     var courier: Courier? = nil   // fetches it, as long as this item exists
     static func == (a: Item, b: Item) -> Bool { a.key == b.key && a.url == b.url }
     var isLocal: Bool { !url.contains("://") || url.hasPrefix("file://") }
@@ -96,7 +96,7 @@ final class Player: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = true
         let choice = PlayerChoice.now, kind = (new.url.components(separatedBy: "?")[0] as NSString).pathExtension.lowercased()
         let simple = new.audio == nil && ["mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav"].contains(kind)
-        if choice == .auto || choice == .apple, simple || new.smooth != nil || new.fromBuffer { openApple(new, simple: simple || new.smooth != nil) } else { openMPV(new, fast: choice == .fast && new.fromBuffer) }
+        if choice == .auto || choice == .apple, simple || !new.ways.isEmpty || new.fromBuffer { openApple(new, simple: simple || !new.ways.isEmpty) } else { openMPV(new, fast: choice == .fast && new.fromBuffer) }
     }
 
     // MARK: Apple's player
@@ -107,7 +107,7 @@ final class Player: ObservableObject {
         beat = Task { [weak self] in
             var relay: Relay?
             do {
-                var url = new.isLocal ? URL(fileURLWithPath: new.url.replacingOccurrences(of: "file://", with: "")) : URL(string: new.smooth ?? new.url)
+                var url = new.isLocal ? URL(fileURLWithPath: new.url.replacingOccurrences(of: "file://", with: "")) : URL(string: new.ways.first ?? new.url)
                 if !simple {
                     let r = try Relay(new.url, headers: new.headers)
                     relay = r
@@ -115,7 +115,14 @@ final class Player: ObservableObject {
                 }
                 guard let url, let self, !Task.isCancelled, self.item == new else { await relay?.stop(); return }
                 self.relay = relay
-                try await self.run(new, url)
+                for (i, way) in new.ways.dropLast().enumerated() {
+                    do { if let u = URL(string: way) { try await self.run(new, u) }; return } catch {
+                        guard !Task.isCancelled, self.item == new else { throw error }
+                        Log.write("way \(i + 1) failed (\(error.localizedDescription)), trying the next")
+                        self.apple?.replaceCurrentItem(with: nil); self.apple = nil; self.audioTracks = []
+                    }
+                }
+                try await self.run(new, new.ways.last.flatMap { URL(string: $0) } ?? url)
             } catch {
                 guard let self, !Task.isCancelled, self.item == new else { await relay?.stop(); return }
                 Log.write("Apple's player cannot play this (\(error.localizedDescription)), using mpv")
@@ -134,10 +141,12 @@ final class Player: ObservableObject {
         media.automaticallyPreservesTimeOffsetFromLive = false
         let frames = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 320, kCVPixelBufferHeightKey as String: 180])
         // Copies of the picture, to find black bars and to notice when there is no picture at all.
-        let smooth = new.smooth != nil
+        let smooth = !new.ways.isEmpty
+        if smooth { media.preferredMaximumResolution = CGSize(width: 1920, height: 1080) } // more would only warm the phone
         if relay != nil || smooth { media.add(frames) }
         let p = AVPlayer(playerItem: media)
         p.automaticallyWaitsToMinimizeStalling = true
+        if smooth { p.appliesMediaSelectionCriteriaAutomatically = false } // the original sound, not one translated by a machine
         p.preventsDisplaySleepDuringVideoPlayback = false
         apple = p
         let l = AVPlayerLayer(player: p)
@@ -201,7 +210,7 @@ final class Player: ObservableObject {
             }
             // Something it cannot decode often shows as endless waiting, not as an error.
             idle = waits && wantsToPlay && !holding && !covered && !background ? idle + 1 : 0
-            if idle > (time > 0 && aspect > 0 ? 400 : 200) { throw Failure("it does not start") }
+            if idle > (time > 0 && aspect > 0 ? 400 : smooth ? 150 : 200) { throw Failure("it does not start") }
         }
     }
 
@@ -453,8 +462,18 @@ enum YouTubeLink {
     static func resolve(_ id: String) async throws -> Item {
         let video = YouTube(videoID: id, methods: [.local])
         let title = (try? await video.metadata)?.title ?? "YouTube"
-        if let live = try? await video.livestreams.first(where: { $0.streamType == .hls }) { return Item(title: title, url: live.url.absoluteString, key: "live:\(id)") }
-        let all = try await video.streams.filter(\.isNativelyPlayable)
+        // The stream for Apple devices exists for television and for ordinary videos. Only the first is live.
+        var stream: Manifest?
+        if let u = try? await video.livestreams.first(where: { $0.streamType == .hls })?.url {
+            do {
+                let m = try await Manifest(u)
+                Log.write("YouTube: \(m.live ? "live" : "a video") as a stream, \(m.note)")
+                if m.live { return Item(title: title, url: u.absoluteString, key: "live:\(id)") }
+                stream = m
+            } catch { Log.write("YouTube: \(error.localizedDescription)") }
+        }
+        let all: [YouTubeKit.Stream]
+        do { all = try await video.streams.filter(\.isNativelyPlayable) } catch { if stream == nil { throw error }; all = [] }
         let picture = all.filter { $0.includesVideoTrack && !$0.includesAudioTrack && $0.videoCodec == .avc1 && ($0.videoResolution ?? 0) <= 1080 }.max { ($0.videoResolution ?? 0, $0.bitrate ?? 0) < ($1.videoResolution ?? 0, $1.bitrate ?? 0) }
         let sound = all.filter { $0.includesAudioTrack && !$0.includesVideoTrack && $0.audioCodec == .mp4a }.max { ($0.bitrate ?? 0) < ($1.bitrate ?? 0) }
         let both = all.filter(\.includesVideoAndAudioTrack).max { ($0.videoResolution ?? 0) < ($1.videoResolution ?? 0) }
@@ -462,15 +481,20 @@ enum YouTubeLink {
         var links: [String: URL] = [:]
         if let picture, let sound { try await picture.waitUntilAvailable(); try await sound.waitUntilAvailable(); links["picture"] = picture.url; links["sound"] = sound.url }
         if let both { if links.isEmpty { try await both.waitUntilAvailable() }; links["both"] = both.url }
-        guard !links.isEmpty else { throw Failure("YouTube did not give this video to Yume.") }
-        return try await item(links, title: title, key: "youtube:\(id)")
+        return try await item(links, stream, title: title, key: "youtube:\(id)")
     }
 
-    static func item(_ links: [String: URL], title: String, key: String) async throws -> Item {
+    static func item(_ links: [String: URL], _ stream: Manifest? = nil, title: String, key: String) async throws -> Item {
+        var ways = stream.map { [$0.address.absoluteString] } ?? []
+        guard !links.isEmpty else {
+            guard let stream else { throw Failure("YouTube did not give this video to Yume.") }
+            return Item(title: title, url: stream.picture ?? stream.address.absoluteString, audio: stream.sound, key: key, ways: ways)
+        }
         let courier = Courier(links), base = try await courier.start(), separate = links["picture"] != nil
-        let smooth = separate ? await courier.smooth() : false
-        return Item(title: title, url: base + (separate ? "picture" : "both"), audio: separate ? base + "sound" : nil, key: key,
-                    backup: separate && links["both"] != nil ? base + "both" : nil, smooth: smooth ? base + "main.m3u8" : nil, courier: courier)
+        if separate, await courier.smooth() { ways.append(base + "main.m3u8") }
+        Log.write("YouTube: \(ways.count) ways for Apple's player")
+        return Item(title: title, url: base + (separate ? "picture" : "both"), audio: stream?.sound ?? (separate ? base + "sound" : nil), key: key,
+                    backup: separate && links["both"] != nil ? base + "both" : nil, ways: ways, courier: courier)
     }
 }
 

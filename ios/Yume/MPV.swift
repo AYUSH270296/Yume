@@ -85,8 +85,14 @@ enum Log {
     static let url = URL.documentsDirectory.appending(path: "log.txt")
     private static let queue = DispatchQueue(label: "log")
     /// Only for the automatic check, which plays its own clips. What people really watch never goes into the log.
-    static let testing = !Set(CommandLine.arguments).isDisjoint(with: ["-demo", "-link", "-pair"])
-    static func begin() { try? Data().write(to: url) }
+    static let testing = !Set(CommandLine.arguments).isDisjoint(with: ["-demo", "-link", "-pair", "-tube"])
+    /// What happened before the last start, in case Yume was opened again before the log was sent.
+    static let before = URL.documentsDirectory.appending(path: "log-before.txt")
+    static func begin() {
+        try? FileManager.default.removeItem(at: before)
+        try? FileManager.default.moveItem(at: url, to: before)
+        try? Data().write(to: url)
+    }
     static func write(_ s: String) {
         queue.async {
             guard let f = try? FileHandle(forWritingTo: url) else { return }

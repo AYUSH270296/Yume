@@ -83,12 +83,18 @@ xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player au
 # Picture and sound as two files, the way YouTube sends them, in the shape of an old programme.
 ffmpeg -loglevel error -y -i "$W/old.mp4" -an -c:v libx264 -g 120 -pix_fmt yuv420p -vf scale=480:360 -movflags +dash+global_sidx+frag_keyframe "$W/pic.mp4"
 ffmpeg -loglevel error -y -i "$W/old.mp4" -vn -c:a aac -movflags +dash+global_sidx -frag_duration 10000000 "$W/snd.mp4"
+(cd "$W"; source "$ROOT/scripts/tube.sh")
 python3 "$ROOT/scripts/ranges.py" "$W" & RANGES=$!
 for how in auto mpv; do
   xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player $how -pair http://127.0.0.1:8125/pic.mp4 http://127.0.0.1:8125/snd.mp4; sleep 70; for i in 1 2; do shot "pair-$how-$i"; sleep 3; done; echo "== pair-$how"; cat "$DOCS/log.txt" | tee "$OUT/pair-$how.txt"
   grep -qE "piece .*[1-9][0-9]* lines" "$OUT/pair-$how.txt" || { echo "No subtitles were made for pair-$how."; BAD=1; }
 done
+for how in auto mpv; do
+  xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player $how -tube http://127.0.0.1:8125/tube.m3u8; sleep 70; for i in 1 2; do shot "tube-$how-$i"; sleep 3; done; echo "== tube-$how"; cat "$DOCS/log.txt" | tee "$OUT/tube-$how.txt"
+  grep -qE "piece .*[1-9][0-9]* lines" "$OUT/tube-$how.txt" || { echo "No subtitles were made for tube-$how."; BAD=1; }
+done
 kill $RANGES || true
+grep -q "picture 480x360 arrives" "$OUT/tube-auto.txt" && ! grep -q "using mpv" "$OUT/tube-auto.txt" || { echo "The stream for Apple devices did not play with Apple's player."; BAD=1; }
 grep -q "picture 480x360 arrives" "$OUT/pair-auto.txt" && ! grep -q "using mpv" "$OUT/pair-auto.txt" || { echo "Separate picture and sound did not play with Apple's player."; BAD=1; }
 python3 - "$OUT" <<'PY' || BAD=1
 import glob, re, sys
