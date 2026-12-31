@@ -136,6 +136,7 @@ final class Player: ObservableObject {
         let saved = UserDefaults.standard.double(forKey: "at.\(new.key)")
         if saved > 20 && relay == nil { await p.seek(to: CMTime(seconds: saved - 3, preferredTimescale: 600)) }
         apply()
+        if direct, url.isFileURL { Task { [weak self] in await self?.glance(at: new, url) } }
         var idle = 0, tick = 0
         while !Task.isCancelled {
             try await Task.sleep(for: .milliseconds(100))
@@ -156,10 +157,11 @@ final class Player: ObservableObject {
                 let end = d.isFinite && d > 0 && time >= d - 0.15
                 if end != ended { ended = end }
             }
-            if Self.dueForBars(tick), !buffering, p.timeControlStatus == .playing, let f = frames.copyPixelBuffer(forItemTime: p.currentTime(), itemTimeForDisplay: nil) {
+            if relay != nil, Self.dueForBars(tick), !buffering, p.timeControlStatus == .playing, let f = frames.copyPixelBuffer(forItemTime: p.currentTime(), itemTimeForDisplay: nil) {
                 noticed(await Task.detached(priority: .utility) {
                     CVPixelBufferLockBaseAddress(f, .readOnly)
                     defer { CVPixelBufferUnlockBaseAddress(f, .readOnly) }
+                    if Log.testing { Log.write("live picture \(CVPixelBufferGetWidth(f))x\(CVPixelBufferGetHeight(f))") }
                     return CVPixelBufferGetBaseAddress(f).flatMap { Bars.look($0, width: CVPixelBufferGetWidth(f), height: CVPixelBufferGetHeight(f), stride: CVPixelBufferGetBytesPerRow(f)) }
                 }.value)
             }
@@ -211,7 +213,7 @@ final class Player: ObservableObject {
         m.command(["loadfile", new.url], wait: false)
         var added = false, tick = 0
         let tryBars = CommandLine.arguments.contains("-try-bars") // only for the check
-        if new.courier != nil { beat = Task { [weak self] in await self?.glance(at: new) } }
+        if new.courier != nil { beat = Task { [weak self] in if let u = URL(string: new.url) { await self?.glance(at: new, u) } } }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 0.1, repeating: 0.1, leeway: .milliseconds(20))
         t.setEventHandler { [weak self] in
@@ -272,10 +274,9 @@ final class Player: ObservableObject {
         if abs(new.x - bars.x) > 0.006 || abs(new.y - bars.y) > 0.006 { bars = new; Log.write(String(format: "black bars: %.1f%% at the sides, %.1f%% above and below", new.x * 100, new.y * 100)) }
     }
     /// Looks at a few pictures of a YouTube video with Apple's tools, apart from the player.
-    private func glance(at new: Item) async {
-        guard let u = URL(string: new.url) else { return }
+    private func glance(at new: Item, _ u: URL) async {
         try? await Task.sleep(for: .seconds(4)) // the player goes first
-        let maker = AVAssetImageGenerator(asset: AVURLAsset(url: u, options: ["AVURLAssetOverrideMIMETypeKey": "video/mp4"]))
+        let maker = AVAssetImageGenerator(asset: AVURLAsset(url: u, options: u.isFileURL ? nil : ["AVURLAssetOverrideMIMETypeKey": "video/mp4"]))
         maker.maximumSize = CGSize(width: 480, height: 480)
         for part in [0.12, 0.27, 0.41, 0.58, 0.73, 0.86] {
             guard !Task.isCancelled, item == new, duration > 0 else { return }
@@ -288,6 +289,7 @@ final class Player: ObservableObject {
                 c.draw(picture, in: CGRect(x: 0, y: 0, width: w, height: h))
                 return Bars.look(raw.baseAddress!, width: w, height: h, stride: w * 4)
             }
+            if Log.testing { Log.write("glance \(w)x\(h): \(found.map { "\($0.x) \($0.y)" } ?? "too dark")") }
             if !Task.isCancelled, item == new { noticed(found) }
         }
     }
