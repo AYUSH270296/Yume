@@ -46,7 +46,7 @@ Family visiting? Both the cheeky visitor and the little greetings can be switche
 
 **It needs some patience and some power.**
 - When Yume first opens, it downloads a speech model: 252 MB, and later up to about 1.1 GB if your computer can use it. You can watch meanwhile, and an interrupted download continues where it stopped.
-- On the iPhone, live television starts about half a minute behind and then runs without pauses. Now and then a line comes a little late.
+- On the iPhone, a video starts after a few seconds and then never stops for subtitles; live television runs about half a minute behind. Now and then a line comes a little late.
 - After a jump to a new place, subtitles take a few seconds, longer on old computers.
 - Making subtitles is real work. A laptop will get warmer and its battery will drain faster. *Light* mode helps.
 

@@ -125,9 +125,8 @@ final class Subtitler: ObservableObject {
     @AppStorage("subs.on") var on = true { didSet { changed() } }
     @AppStorage("subs.language") var language = "auto" { didSet { changed(restart: true) } }
     @AppStorage("subs.translate") var translate = true { didSet { changed(restart: true) } }
-    @AppStorage("subs.wait") var wait = true { didSet { changed() } }
-    /// Live television normally never stops for subtitles; this brings the pauses back.
-    @AppStorage("live.wait") var liveWait = false { didSet { changed() } }
+    /// Off: the video never stops for subtitles once it has started. On: it waits, so that no line is ever late.
+    @AppStorage("subs.pause") var wait = false { didSet { changed() } }
     @AppStorage("power") var power = Power.auto { didSet { changed() } }
 
     let player: Player, models: Models
@@ -138,7 +137,9 @@ final class Subtitler: ObservableObject {
     private let sound = Sound()
     private var heard: String?          // the language recognised in this video
     private var votes: [String: Double] = [:]
-    private var flowing = false         // live television has started, and does not stop again
+    private var flowing = false         // the video has started, and does not stop again
+    private var before = 0.0            // where the video was a moment ago
+    private var listening: Int?         // the sound track the subtitles are made from
     private var late = "", lateUntil = Date.distantPast
     private var holds = 0               // how often this video had to wait
     private var holding = false, heldSince = Date(), patience = true
@@ -164,12 +165,12 @@ final class Subtitler: ObservableObject {
     func start(_ item: Item) {
         stop()
         self.item = item
-        patience = true; heard = nil; votes = [:]; holds = 0; flowing = false; late = ""; working = false; bufferEnd = 0; bufferComplete = false; ownChecked = false
+        patience = true; heard = nil; votes = [:]; holds = 0; flowing = false; late = ""; before = 0; listening = nil; working = false; bufferEnd = 0; bufferComplete = false; ownChecked = false
         track = Track(); madeWith = 0
         recall()
         done = track.done
         Task { await models.load() }
-        loop = Task { [weak self] in
+        loop = Task(priority: .utility) { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
                 let worked = await self.step(item)
@@ -202,23 +203,29 @@ final class Subtitler: ObservableObject {
         var new = on ? track.text(at: t) : ""
         if new.isEmpty, on, Date() < lateUntil { new = late }
         if new != text { text = new }
-        if player.live && !liveWait { flow(t) } else { player.pace(1); gate(t) }
+        if wait { player.pace(1); gate(t) } else { flow(t) }
     }
 
-    /// Live television: one short start, then no more pauses. A channel hands over its last half minute at once, and playing
-    /// from there gives the time to listen ahead. When that reserve shrinks, the video runs a little slower for a while.
+    /// One short start, then no more pauses. Files can be listened to far ahead, and a live channel hands over its last half minute
+    /// at once, so there is a reserve nobody notices. When it shrinks, the video runs a little slower for a while.
     private func flow(_ t: Double) {
         if player.relay != nil { bufferEnd = player.liveEnd; bufferComplete = false }
+        let jumped = abs(t - before) > 5
+        before = t
         let ready = models.main != nil || models.quick != nil
         guard on, active, !player.fast, ready || models.hasUsable, player.ownTrack == nil else { release(); player.pace(1); return }
         guard !player.audioTracks.isEmpty else { return }
-        let lead = track.next(t) - t
+        let next = track.next(t), lead = next - t
+        let finished = !player.live && player.duration > 0 && next >= player.duration - 0.5
+        if jumped, flowing, lead < 1 { flowing = false; patience = false } // a jump is a new start, but a shorter one
         if !flowing {
-            if !holding { holding = true; heldSince = Date(); player.hold(true); note = "Starting…" }
-            if lead >= 2 || Date().timeIntervalSince(heldSince) > (ready ? 9 : 14) { flowing = true; release() }
+            if lead >= 2 || finished { flowing = true; release(); return }
+            if !holding, player.wantsToPlay { holding = true; heldSince = Date(); player.hold(true); note = patience ? "Starting…" : nil }
+            if holding, Date().timeIntervalSince(heldSince) > (!patience ? 4 : ready ? 9 : 14) { flowing = true; release() }
             return
         }
-        if lead < 3, bufferEnd - t < 45 { player.pace(0.94) } else if lead > 9 || bufferEnd - t > 50 { player.pace(1) }
+        let room = player.live ? 45 - (bufferEnd - t) : 1
+        if lead < 3, room > 0, !finished { player.pace(0.94) } else if lead > 9 || room < -5 || finished { player.pace(1) }
     }
 
     /// A line that is ready only after it was said still appears, as live captions on television do.
@@ -288,6 +295,11 @@ final class Subtitler: ObservableObject {
             if models.hasUsable, models.loading == nil { await models.load() }
             return false
         }
+        let heardTrack = player.audioTracks.first(where: \.selected)
+        if let id = heardTrack?.id {
+            if let old = listening, old != id { Log.write("other sound track"); start(item); listening = id; return false }
+            listening = id
+        }
         upgrade()
         let pace = Pace.now(power)
         let t = player.time, lead = track.next(t) - t
@@ -315,7 +327,7 @@ final class Subtitler: ObservableObject {
                 if level(tail) != nil, !isMusic(tail) { span.b = l.end }
             }
             track.add(span, cues)
-            if player.live && !liveWait { catchUp(cues) }
+            if !wait { catchUp(cues) }
             madeWith = max(madeWith, engine.choice.rank)
             done = track.done
             let took = Date().timeIntervalSince(began)
@@ -333,6 +345,9 @@ final class Subtitler: ObservableObject {
     private func recognise(_ x: [Float], _ e: Engine, hurry: Bool) async throws -> [Cue] {
         guard let (loud, music) = await Self.prepare(x) else { return [] }
         var said = language == "auto" ? heard : language
+        // A video with several sound tracks usually says which language each one is.
+        if said == nil, let tag = player.audioTracks.first(where: \.selected)?.lang, !tag.isEmpty,
+           let code = Locale.Language(identifier: tag).languageCode?.identifier(.alpha2), Languages.common.contains(code) { said = code }
         if said == nil, let guess = await e.language(of: loud) {
             // One guess over music can be wrong, so the language is settled only after enough evidence.
             votes[guess.code, default: 0] += guess.sure
@@ -416,7 +431,7 @@ final class Subtitler: ObservableObject {
     private static let folder = URL.applicationSupportDirectory.appending(path: "subtitles")
     private var memory: URL? {
         guard let item, !item.fromBuffer else { return nil }
-        let name = SHA256.hash(data: Data("\(item.key)|\(language)|\(translate)".utf8)).map { String(format: "%02x", $0) }.joined()
+        let name = SHA256.hash(data: Data("\(item.key)|\(language)|\(translate)|\(listening ?? player.audioTracks.first(where: \.selected)?.id ?? 1)".utf8)).map { String(format: "%02x", $0) }.joined()
         return Self.folder.appending(path: name + ".json")
     }
 

@@ -193,7 +193,7 @@ struct OptionsView: View {
                     }
                     Picker("Show", selection: $subs.translate) { Text("In English").tag(true); Text("As spoken").tag(false) }
                     if subs.translate && !models.chosen.translates { Text("The chosen model cannot translate, so subtitles stay in the spoken language.").font(.footnote).foregroundStyle(.orange) }
-                    if player.live { Toggle("Pause live TV when they are late", isOn: $subs.liveWait) } else { Toggle("Wait, so they are never late", isOn: $subs.wait) }
+                    Toggle("Pause when they are not ready", isOn: $subs.wait)
                     Picker("Size", selection: $size) { Text("Small").tag(0.85); Text("Normal").tag(1.0); Text("Large").tag(1.3) }
                     Button("Model: \(models.chosen.name)") { choose = true }
                     if let u = subs.srt { ShareLink("Save as .srt", item: u) }
