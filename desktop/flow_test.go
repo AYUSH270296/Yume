@@ -84,3 +84,16 @@ func TestBorders(t *testing.T) {
 		t.Fatal(l, r, up, down, ok)
 	}
 }
+
+// Whisper puts what is sung between notes. The notes may go, the words must stay.
+func TestLyrics(t *testing.T) {
+	for in, want := range map[string]string{
+		"♪ Beyond the snow ♪": "Beyond the snow", "♪♪ I set out on a journey": "I set out on a journey", "*♪ On a good day ♪*": "On a good day",
+		"♪": "", "♪♪♪": "", "♪ ♪": "", "...": "", "[Music]": "", "(applause)": "", "♪ (music) ♪": "", "【拍手】": "", "*music*": "", "♪ [Music playing] ♪": "",
+		"(I miss you) so much": "(I miss you) so much", "Music": "Music",
+	} {
+		if got := cleanText(in); got != want {
+			t.Errorf("%q: %q, not %q", in, got, want)
+		}
+	}
+}

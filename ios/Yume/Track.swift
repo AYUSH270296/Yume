@@ -105,6 +105,10 @@ func cleanText(_ raw: String) -> String {
     if invented.contains(s.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " .!。！"))) { return "" }
     // Names of subtitle writers, learned from films the engine was trained with. Nobody says them.
     if s.count < 90, s.range(of: #"(?i)^\W*(english |japanese )?(sub(s|bed|titles?|titled|titling)?|translat(ed|ions?|or)|transcri(bed|pts?|ption)|captions?|captioned|timed|timing)( (and|&) \w+)?( (created|made|provided))? ?(by\b|:).{1,50}$|amara\.org|\breleska\b|^\W*(字幕|翻訳)(制作|作成|翻訳)?(者)?\s*(by|[:：]).{1,30}$"#, options: .regularExpression) != nil { return "" }
-    if s.range(of: #"^\s*([\[(（【♪*].*[\])）】♪*]|[♪\s.…]*)\s*$"#, options: .regularExpression) != nil { return "" }
+    // Descriptions such as [Music] or (applause) are not speech. What is sung often stands between notes: the notes go, the words stay.
+    func isSound(_ s: String) -> Bool { s.isEmpty || s.range(of: #"^\s*([\[(（【][^\])）】]*[\])）】]\s*)+$|^\s*\*[^♪]*\*\s*$"#, options: .regularExpression) != nil }
+    if isSound(s) { return "" }
+    if s.contains(where: { "♪♫♬".contains($0) }) { s = s.trimmingCharacters(in: CharacterSet(charactersIn: "♪♫♬* ")) }
+    if isSound(s) || s.allSatisfy({ ".… ".contains($0) }) { return "" }
     return s
 }

@@ -168,7 +168,7 @@ final class Engine: @unchecked Sendable {
         for s in results.flatMap(\.segments) {
             let text = cleanText(s.text)
             let a = min(Double(s.start), limit), b = min(Double(s.end), limit + 1)
-            if text.isEmpty || b <= a || (s.noSpeechProb > 0.6 && s.avgLogprob < -0.8) { continue }
+            if text.isEmpty || b <= a || (s.noSpeechProb > 0.6 && s.avgLogprob < (music ? -1.1 : -0.8)) { continue }
             if cues.suffix(2).filter({ $0.text == text }).count == 2 { continue } // stuck in a loop
             cues += split(settle(Cue(start: a, end: b, text: text), x, music: music))
         }
