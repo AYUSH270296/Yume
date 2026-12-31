@@ -57,7 +57,7 @@ final class Player: ObservableObject {
         layer.framebufferOnly = true
         layer.backgroundColor = UIColor.black.cgColor
         var options = [("config", "no"), ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("hwdec", "videotoolbox"), ("profile", "fast"),
-                       ("video-rotate", "no"), ("ytdl", "no"), ("osc", "no"), ("osd-level", "0"), ("sid", "no"), ("sub-auto", "no"), ("idle", "yes"), ("keep-open", "yes"),
+                       ("video-rotate", "no"), ("osd-level", "0"), ("sid", "no"), ("sub-auto", "no"), ("idle", "yes"), ("keep-open", "yes"),
                        ("user-agent", new.headers["User-Agent"] ?? agent), ("cache", "yes"), ("demuxer-max-bytes", "96MiB"), ("demuxer-max-back-bytes", "48MiB"),
                        ("demuxer-readahead-secs", "60"), ("network-timeout", "30"), ("vd-lavc-dr", "yes"), ("audio-channels", "stereo")]
         if let r = new.headers["Referer"] { options.append(("referrer", r)) }

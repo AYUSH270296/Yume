@@ -13,8 +13,9 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version: stable, cache: false }
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq glslc nsis cmake unzip
+          sudo apt-get update -qq && sudo apt-get install -y -qq glslc nsis cmake unzip luajit
           source scripts/versions.sh && pip install --break-system-packages "ziglang==$ZIG"
+      - run: scripts/check-lua.sh
       - run: (cd desktop && go vet . && GOOS=windows go vet .)
       - run: scripts/build-windows.sh
       - uses: actions/upload-artifact@v4

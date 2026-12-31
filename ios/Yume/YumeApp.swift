@@ -80,8 +80,8 @@ struct RootView: View {
     /// Used by the automatic check on GitHub: plays a file from the app's folder and loads a small model.
     private func demo() async {
         let a = ProcessInfo.processInfo.arguments
-        guard let i = a.firstIndex(of: "-demo"), a.count > i + 1 else { return }
         if a.contains("-light") { home.models.get(.light) }
+        guard let i = a.firstIndex(of: "-demo"), a.count > i + 1 else { return }
         home.open(file: URL.documentsDirectory.appending(path: a[i + 1]))
     }
 }

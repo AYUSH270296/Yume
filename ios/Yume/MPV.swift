@@ -58,7 +58,7 @@ func decode(_ source: String, aid: Int = 1, start: Double = 0, length: Double? =
     defer { try? FileManager.default.removeItem(at: file) }
     var options = [("config", "no"), ("vid", "no"), ("sid", "no"), ("aid", "\(aid)"), ("ao", "pcm"), ("ao-pcm-file", file.path), ("ao-pcm-waveheader", "no"),
                    ("untimed", "yes"), ("audio-format", "s16"), ("audio-samplerate", "\(rate)"), ("audio-channels", "mono"), ("start", String(format: "%.3f", start)),
-                   ("user-agent", agent), ("demuxer-max-bytes", "16MiB"), ("demuxer-max-back-bytes", "0"), ("ytdl", "no")]
+                   ("user-agent", agent), ("demuxer-max-bytes", "16MiB"), ("demuxer-max-back-bytes", "0")]
     if let length { options.append(("length", String(format: "%.3f", length))) }
     guard let m = MPV(options) else { throw Failure("The audio reader did not start.") }
     defer { m.close() }

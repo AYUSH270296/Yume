@@ -11,7 +11,7 @@ SetCompressor /SOLID lzma
 VIProductVersion "1.4.0.0"
 VIAddVersionKey "ProductName" "Yume"
 VIAddVersionKey "FileDescription" "Yume installer"
-VIAddVersionKey "FileVersion" "1.4"
+VIAddVersionKey "FileVersion" "1.4.1"
 VIAddVersionKey "LegalCopyright" "See the licenses folder"
 !define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\Yume"
 !define MUI_ICON "Yume.ico"
@@ -57,7 +57,7 @@ Section "Yume" Main
   WriteRegStr HKCU "Software\Classes\Applications\Yume.exe" "FriendlyAppName" "Yume"
   WriteRegStr HKCU "Software\Classes\Applications\Yume.exe\shell\open\command" "" '"$INSTDIR\Yume.exe" "%1"'
   WriteRegStr HKCU "${UN}" "DisplayName" "Yume"
-  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.4"
+  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.4.1"
   WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\Yume.exe"
   WriteRegStr HKCU "${UN}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

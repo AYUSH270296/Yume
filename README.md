@@ -22,6 +22,24 @@
 
 *The pictures come from the app itself, playing a demo clip made for this page.*
 
+## House rules of the little theatre
+
+Yume has opinions about what you watch. It only reads the title, it tells nobody, and it never judges. Well, hardly ever.
+
+![The older geisha hides behind her fan: My, my... how naughty!](docs/screenshots/how-naughty.jpg)
+
+- **Watching something spicy?** She will know. The senior geisha of the house slides in from the corner, looks at you over her fan and says *"My, my... how naughty!"* Then she giggles and leaves you to it. She stays fully dressed at all times. What the rest of the cast on your screen is wearing is between you and your playlist.
+- **City Hunter counts as spicy.** Ryo Saeba knows what he did.
+- **Samurai get a curtain.** Period dramas open in a rakugo theatre, with a different host each time. Leave early and you will hear about it: *"Leaving already? Please do visit again!"*
+- **Horror gets a warning.** *"Whatever you do, don't look back."* This is not very helpful.
+- **Sport, news, music, cartoons and anime** each have their own fan in the corner. *"Go team, go! Ganbare!!"*
+- **Everything else** gets a polite *"Good evening, dear! Enjoy your show."* Long films come with a reminder about tea and snacks.
+- **Anything in 4:3** is moved to the old television in the kotatsu room. The persimmons are not for eating.
+
+Family visiting? Both the cheeky visitor and the little greetings can be switched off in the look menu. She will understand. Titles are all she has to go by, so she sometimes blushes at a perfectly innocent film, and sometimes misses a guilty one.
+
+*These manners exist on Windows and Mac so far. The iPhone app only has the television.*
+
 ## Please read this before you install
 
 **Subtitles are good, not perfect.**
@@ -47,7 +65,7 @@
 | **Windows 10/11** (64-bit) | Earlier versions were used on one laptop with Intel Iris Xe graphics. The newest version has only been checked in Wine. NVIDIA and AMD cards have not been tried. |
 | **Mac, Intel** (macOS 15 or newer) | Builds. Nobody has reported running it yet. |
 | **Mac, Apple silicon** (macOS 15 or newer) | New build, not tried yet. |
-| **iPhone** (iOS 18 or newer) | Early version. Never run on a real iPhone yet, so its speed and warmth are unknown. |
+| **iPhone** (iOS 18 or newer) | Early version. It plays and writes subtitles in Apple's simulator. Never run on a real iPhone yet, so its speed and warmth are unknown. |
 
 If you try one of the untested ones, please open an issue and say how it went, also when it works.
 
