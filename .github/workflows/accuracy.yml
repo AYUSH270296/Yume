@@ -43,7 +43,7 @@ jobs:
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q unbabel-comet sacrebleu "setuptools<81"
-          mkdir -p work/llama && gh release list -R ggml-org/llama.cpp -L 1 && gh release download -R ggml-org/llama.cpp -p '*bin-ubuntu-x64.*' -D work/llama
+          mkdir -p work/llama && for t in $(gh release list -R ggml-org/llama.cpp -L 12 --json tagName -q '.[].tagName'); do gh release download "$t" -R ggml-org/llama.cpp -p '*bin-ubuntu-x64.*' -D work/llama && break; done
           cd work/llama && for f in *.zip *.tar.gz; do [ -f "$f" ] && { case $f in *.zip) unzip -qo "$f";; *) tar xzf "$f";; esac; }; done; true
       - run: |
           export LLAMA_SERVER=$(find "$PWD/work/llama" -name llama-server -type f | head -1); echo "$LLAMA_SERVER"

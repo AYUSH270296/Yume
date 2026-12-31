@@ -89,7 +89,7 @@ final class Engine: @unchecked Sendable {
                 let k = try await WhisperKit(WhisperKitConfig(modelFolder: path.path, tokenizerFolder: ModelChoice.folder, computeOptions: way.units,
                                                               verbose: false, prewarm: known == nil, load: true, download: false))
                 let loaded = Date().timeIntervalSince(began)
-                if let took = await Self.test(k) {
+                if let took = await Self.test(k, rounds: known == nil ? 2 : 1) {
                     Log.write(String(format: "%@ works on the %@: ready in %.0f s, test took %.1f s", choice.id, way.name, loaded, took))
                     UserDefaults.standard.set(n, forKey: key)
                     ready = (k, took)
@@ -104,15 +104,25 @@ final class Engine: @unchecked Sendable {
             throw Failure("The \(choice.name) model does not work on this phone.")
         }
         kit = ready.0
-        cost = ready.1 * 1.4 // real pieces hold more words than the test
+        // The speed is measured when a model is new; later starts only make sure that it still works.
+        let speed = "speed." + key
+        if known == nil { UserDefaults.standard.set(ready.1, forKey: speed) }
+        let took = UserDefaults.standard.double(forKey: speed)
+        cost = (took > 0 ? took : ready.1) * 1.4 // real pieces hold more words than the test
+    }
+
+    /// Has it stopped working? Only the known recording can tell; music alone can also give many empty answers.
+    func stillWorks() async -> Bool {
+        nonsense = 0
+        return await Self.test(kit, rounds: 1) != nil
     }
 
     /// Listens to a short known recording. Returns the seconds it took, or nil if the answer was wrong.
-    private static func test(_ k: WhisperKit) async -> Double? {
+    private static func test(_ k: WhisperKit, rounds: Int) async -> Double? {
         guard let u = Bundle.main.url(forResource: "check", withExtension: "wav"), let d = try? Data(contentsOf: u), let mark = d.range(of: Data("data".utf8)), d.count > mark.upperBound + 4 else { return nil }
         let x = d[(mark.upperBound + 4)...].withUnsafeBytes { raw in stride(from: 0, to: raw.count - 1, by: 2).map { Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $0, as: Int16.self))) / 32768 } }
         var took = 0.0
-        for _ in 0 ..< 2 { // the first round includes warming up
+        for _ in 0 ..< rounds { // the first round includes warming up
             let began = Date()
             let r = try? await k.transcribe(audioArray: x, decodeOptions: DecodingOptions(task: .transcribe, language: "en", temperatureFallbackCount: 0, sampleLength: 100, detectLanguage: false, skipSpecialTokens: true, windowClipTime: 30))
             took = Date().timeIntervalSince(began)
@@ -144,10 +154,9 @@ final class Engine: @unchecked Sendable {
             Log.write(String(format: "  %@: %.1f s for %.0f s of sound, %.1f listening, %.0f words at %.0f a second, %.0f tries, %.0f rounds", choice.name, took, Double(x.count) / Double(rate),
                              t.encoding, t.totalDecodingLoops, t.totalDecodingLoops / max(t.decodingLoop - t.encoding, 0.1), t.totalDecodingFallbacks + 1, t.totalDecodingWindows))
         }
-        // Nothing at all, with perfect confidence, is what a broken calculation looks like.
+        // Nothing at all, with perfect confidence and without calling it silence, is what a broken calculation looks like.
         let all = results.flatMap(\.segments)
-        nonsense = !all.isEmpty && all.allSatisfy { $0.avgLogprob == 0 && cleanText($0.text).isEmpty } ? nonsense + 1 : 0
-        if nonsense > 0 { Log.write("  \(choice.name) returned nothing, \(nonsense) in a row") }
+        nonsense = !all.isEmpty && all.allSatisfy { $0.avgLogprob == 0 && $0.noSpeechProb < 0.6 && cleanText($0.text).isEmpty } ? nonsense + 1 : 0
         let limit = Double(x.count) / Double(rate)
         if Log.testing {
             let loud = x.reduce(Float(0)) { max($0, abs($1)) }

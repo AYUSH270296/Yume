@@ -203,6 +203,12 @@ final class Subtitler: ObservableObject {
     /// Keeps the picture from overtaking the subtitles, the way a player waits for a slow connection.
     private func gate(_ t: Double) {
         let ready = models.main != nil || models.quick != nil
+        // At the very start, give a model that is just loading a moment.
+        if !ready, on, wait, patience, active, !player.fast, models.hasUsable, track.done.isEmpty, !player.audioTracks.isEmpty, player.ownTrack == nil {
+            if !holding { holding = true; heldSince = Date(); player.hold(true); note = "Preparing the subtitles…" }
+            else if Date().timeIntervalSince(heldSince) > 20 { patience = false; release() }
+            return
+        }
         guard on, wait, patience, active, ready, !player.fast, player.duration > 0 || player.live, !player.audioTracks.isEmpty else { release(); return }
         if player.relay != nil { bufferEnd = player.liveEnd; bufferComplete = false }
         let lead = track.next(t) - t
@@ -213,7 +219,7 @@ final class Subtitler: ObservableObject {
             return
         }
         // Like any player on a slow connection: every pause builds up a larger reserve, so that the next one comes later or never.
-        let extra = Double(holds - 1) * 8
+        let extra = Double(max(holds - 1, 0)) * 8
         var enough = lead >= min(cost * 1.25 + 1.5 + extra, 40)
         if player.live && !bufferComplete { enough = lead >= 2 && bufferEnd - t >= min(10 + cost * 1.5 + extra, 45) }
         if enough || finished { release() } else if holds > 4 || Date().timeIntervalSince(heldSince) > 40 {
@@ -268,7 +274,7 @@ final class Subtitler: ObservableObject {
             guard !Task.isCancelled, self.item == item else { return false }
             let found = try await recognise(x, engine, hurry: engine.choice.rank <= ModelChoice.small.rank)
             guard !Task.isCancelled, self.item == item else { return false }
-            if engine.nonsense >= 2 { models.putAside(engine); return false }
+            if engine.nonsense >= 3, await !engine.stillWorks() { models.putAside(engine); return false }
             var cues = found.map { Cue(start: $0.start + p.from, end: $0.end + p.from, text: $0.text) }
             var span = Span(a: p.from, b: p.to)
             // The last sentence may be cut off. Leave it for the next piece, which starts there.

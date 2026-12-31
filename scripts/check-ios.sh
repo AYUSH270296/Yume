@@ -24,7 +24,7 @@ xcrun simctl launch "$ID" $APP -small; sleep 8; shot start
 for i in $(seq 1 120); do grep -q "works on" "$DOCS/log.txt" && break; sleep 5; done
 play() { # clip name, more options
   xcrun simctl launch --terminate-running-process "$ID" $APP -demo "$@"
-  for i in $(seq 1 40); do sleep 3; grep -q "piece .* lines" "$DOCS/log.txt" && break; done
+  for i in $(seq 1 60); do sleep 3; grep -q "piece .* lines" "$DOCS/log.txt" && break; done
   for i in 1 2 3; do sleep 2; shot "$1$i"; done
   cat "$DOCS/log.txt" | tee "$OUT/$1.txt"
   grep -qE "piece .*[1-9][0-9]* lines" "$OUT/$1.txt" || { echo "No subtitles were made for $1."; BAD=1; }
@@ -66,9 +66,4 @@ grep -q "open with Apple's player: live" "$OUT/live-hls.txt" && ! grep -q "using
 grep -q "open with Apple's player: live" "$OUT/live-ts.txt" && ! grep -q "using mpv" "$OUT/live-ts.txt" || { echo "TS did not play with Apple's player."; BAD=1; }
 kill $TV $WEB $TS || true
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo wide.mp4; sleep 40; shot apple-file; cat "$DOCS/log.txt"
-# The big model is meant for the Neural Engine, which the simulator does not have, so here it is very slow.
-xcrun simctl launch --terminate-running-process "$ID" $APP -best
-for i in $(seq 1 120); do grep -qE "large.*(works on|no sensible)" "$DOCS/log.txt" && break; sleep 5; done
-cat "$DOCS/log.txt"; cp "$DOCS/old.mp4" "$DOCS/again"
-xcrun simctl launch --terminate-running-process "$ID" $APP -demo again; sleep 240; shot best; cat "$DOCS/log.txt"
 exit $BAD

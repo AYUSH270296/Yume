@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 @main
 struct YumeApp: App {
-    init() { Log.begin(); Log.write("Yume \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "") on iOS \(UIDevice.current.systemVersion)") }
+    init() { Inbox.empty(); Log.begin(); Log.write("Yume \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "") on iOS \(UIDevice.current.systemVersion)") }
     var body: some Scene { WindowGroup { RootView().preferredColorScheme(.dark).tint(Look.gold) } }
 }
 
@@ -25,7 +25,7 @@ final class Home: ObservableObject {
     @Published var showChannels = false
 
     func play(_ item: Item) { player.open(item); subs.start(item); playing = player.item != nil; if !playing { problem = player.problem } }
-    func close() { subs.stop(); player.close(); playing = false }
+    func close() { subs.stop(); player.close(); playing = false; Inbox.empty() }
     /// Starts the same thing again, for example with another player.
     func again() { if let i = player.item { subs.stop(); player.open(i); subs.start(i) } }
 
@@ -33,6 +33,7 @@ final class Home: ObservableObject {
         let allowed = u.startAccessingSecurityScopedResource()
         defer { if allowed { u.stopAccessingSecurityScopedResource() } }
         if ["m3u", "m3u8"].contains(u.pathExtension.lowercased()), let t = try? String(contentsOf: u, encoding: .utf8), Playlist.isList(t) { return use(Playlist.parse(t)) }
+        guard FileManager.default.isReadableFile(atPath: u.path) else { problem = "iOS does not let Yume read this file. Copy it into Files → On My iPhone → Yume and open it from there."; Log.write("not readable"); return }
         let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         play(Item(title: u.deletingPathExtension().lastPathComponent, url: u.path, key: "file:\(u.lastPathComponent):\(size)", scoped: allowed ? u : nil))
     }
@@ -109,7 +110,7 @@ struct StartView: View {
         }
         .background(Look.night)
         .ignoresSafeArea()
-        .fileImporter(isPresented: $pick, allowedContentTypes: [.movie, .audio, .data]) { if case .success(let u) = $0 { home.open(file: u) } }
+        .sheet(isPresented: $pick) { OpenView(home: home) }
         .alert("Open a link", isPresented: $link) {
             TextField("https://", text: $address).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
             Button("Open") { home.open(link: address) }
