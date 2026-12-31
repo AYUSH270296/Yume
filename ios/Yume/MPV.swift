@@ -84,6 +84,8 @@ let agent = "VLC/3.0.20 LibVLC/3.0.20"
 enum Log {
     static let url = URL.documentsDirectory.appending(path: "log.txt")
     private static let queue = DispatchQueue(label: "log")
+    /// Only for the automatic check, which plays its own clips. What people really watch never goes into the log.
+    static let testing = !Set(CommandLine.arguments).isDisjoint(with: ["-demo", "-link"])
     static func begin() { try? Data().write(to: url) }
     static func write(_ s: String) {
         queue.async {

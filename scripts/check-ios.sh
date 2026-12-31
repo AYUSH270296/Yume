@@ -8,6 +8,8 @@ xcodebuild -project Yume.xcodeproj -scheme Yume -configuration Release -sdk ipho
   -derivedDataPath "$W" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO build
 say -o "$W/en.aiff" "Good evening, and welcome to our little theatre. Tonight we will watch a film about a long journey. [[slnc 1500]] The road was cold, but the travellers were never alone. [[slnc 1500]] Please take a seat, and enjoy the show."
 say -v Kyoko -o "$W/ja.aiff" "こんばんは。今日はとても寒いですね。[[slnc 1500]] お茶を飲みませんか。[[slnc 1500]] 明日は友達と一緒に京都へ行きます。" || { echo "No Japanese voice here."; cp "$W/en.aiff" "$W/ja.aiff"; }
+for f in en ja; do echo "voice $f:"; ffmpeg -hide_banner -i "$W/$f.aiff" -af volumedetect -f null - 2>&1 | grep -E "Duration|_volume"; done
+BAD=0
 clip() { ffmpeg -loglevel error -y -loop 1 -i "$ROOT/desktop/assets/scene.jpg" -i "$W/$1.aiff" -vf "$2,fps=24" -af apad -t 45 -c:v libx264 -pix_fmt yuv420p -c:a aac "$W/$3"; }
 clip ja "crop=1080:810:20:10,scale=960:720" old.mp4; clip en "scale=1280:720" wide.mp4
 ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in k for d in v if d["name"].startswith("iPhone")))')
@@ -25,7 +27,7 @@ play() { # clip name, more options
   for i in $(seq 1 40); do sleep 3; grep -q "piece .* lines" "$DOCS/log.txt" && break; done
   for i in 1 2 3; do sleep 2; shot "$1$i"; done
   cat "$DOCS/log.txt" | tee "$OUT/$1.txt"
-  grep -qE "piece .*[1-9][0-9]* lines" "$OUT/$1.txt" || { echo "No subtitles were made for $1."; exit 1; }
+  grep -qE "piece .*[1-9][0-9]* lines" "$OUT/$1.txt" || { echo "No subtitles were made for $1."; BAD=1; }
 }
 cp "$DOCS/wide.mp4" "$DOCS/wide"; cp "$DOCS/old.mp4" "$DOCS/old"; cp "$DOCS/wide.mp4" "$DOCS/Samurai night"; cp "$DOCS/wide.mp4" "$DOCS/Late nsfw show"
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape; sleep 5; shot startwide
@@ -37,9 +39,10 @@ mkdir -p "$W/tv"; ffmpeg -loglevel error -y -i "$W/ja.aiff" -f lavfi -i "aevalsr
 (cd "$W/tv" && python3 -m http.server 8123 >/dev/null 2>&1) & WEB=$!
 (cd "$W/tv" && exec ffmpeg -loglevel error -re -stream_loop -1 -i ../show.wav -re -loop 1 -framerate 24 -i "$ROOT/desktop/assets/scene.jpg" -vf scale=1280:720 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 48 -c:a aac -f hls -hls_time 6 -hls_list_size 6 -hls_flags delete_segments live.m3u8) & TV=$!
 sleep 40; xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -link http://127.0.0.1:8123/live.m3u8; sleep 100; shot live; cat "$DOCS/log.txt" | tee "$OUT/live.txt"; kill $TV $WEB || true
-grep -qE "piece .*[1-9][0-9]* lines" "$OUT/live.txt" || { echo "No subtitles were made for live television."; exit 1; }
+grep -qE "piece .*[1-9][0-9]* lines" "$OUT/live.txt" || { echo "No subtitles were made for live television."; BAD=1; }
 # The big model is meant for the Neural Engine, which the simulator does not have, so here it is very slow.
 xcrun simctl launch --terminate-running-process "$ID" $APP -best
 for i in $(seq 1 120); do grep -q "large.*ready in" "$DOCS/log.txt" && break; sleep 5; done
 cat "$DOCS/log.txt"; cp "$DOCS/old.mp4" "$DOCS/again"
 xcrun simctl launch --terminate-running-process "$ID" $APP -demo again; sleep 240; shot best; cat "$DOCS/log.txt"
+exit $BAD

@@ -85,6 +85,10 @@ final class Engine: @unchecked Sendable {
         let took = Date().timeIntervalSince(began)
         if x.count > 20 * rate { cost = cost * 0.6 + took * 0.4 }
         let limit = Double(x.count) / Double(rate)
+        if Log.testing {
+            let loud = x.reduce(Float(0)) { max($0, abs($1)) }
+            Log.write("  raw: language \(results.first?.language ?? "-"), peak \(loud), \(results.flatMap(\.segments).map { "[\($0.start)-\($0.end) silence \($0.noSpeechProb) sure \($0.avgLogprob)] \($0.text)" }.joined(separator: " "))")
+        }
         var cues: [Cue] = []
         for s in results.flatMap(\.segments) {
             let text = cleanText(s.text)

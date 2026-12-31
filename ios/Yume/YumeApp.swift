@@ -75,7 +75,7 @@ struct RootView: View {
         }
         .onOpenURL { home.open(file: $0) }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in home.models.shrink() }
-        .task { await demo() }
+        .task { if home.models.hasAny { Task { await home.models.load() } }; await demo() } // have the model ready before the first video
     }
 
     /// Used by the automatic check on GitHub: plays a file from the app's folder and loads a small model.
@@ -193,7 +193,7 @@ struct ModelsView: View {
                                 else { Label("\(m.megabytes) MB", systemImage: "arrow.down.circle").font(.footnote) }
                             }
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.white).alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                         .swipeActions { if models.here.contains(m.id) { Button("Delete", role: .destructive) { models.remove(m) } } }
                     }
                 } header: { Text("Speech model") } footer: {
