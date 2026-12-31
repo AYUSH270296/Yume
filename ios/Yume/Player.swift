@@ -30,7 +30,7 @@ final class Player: ObservableObject {
     @Published private(set) var aspect = 0.0
     @Published private(set) var audioTracks: [AudioTrack] = []
     @Published private(set) var problem: String?
-    @Published var fill = false { didSet { send("set", "panscan", fill ? "1" : "0") } }
+    @Published var fill = false // cut off the edges to fill the screen
 
     @Published private(set) var layer = VideoLayer()
     @Published private(set) var subtitleTracks: [AudioTrack] = []
@@ -53,11 +53,16 @@ final class Player: ObservableObject {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         let size = max(UIScreen.main.nativeBounds.width, UIScreen.main.nativeBounds.height)
-        layer.contentsScale = UIScreen.main.nativeScale
+        // The player never learns about a new size, for example when the phone turns. So it always fills one canvas,
+        // and the display stretches that to the right shape and size, which costs next to nothing.
+        let canvas = CGSize(width: min(size, 1920), height: (min(size, 1920) * 9 / 16).rounded())
+        layer.contentsScale = 1
+        layer.bounds = CGRect(origin: .zero, size: canvas)
+        layer.drawableSize = canvas
         layer.framebufferOnly = true
         layer.backgroundColor = UIColor.black.cgColor
         var options = [("config", "no"), ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("hwdec", "videotoolbox"), ("profile", "fast"),
-                       ("video-rotate", "no"), ("osd-level", "0"), ("sid", "no"), ("sub-auto", "no"), ("idle", "yes"), ("keep-open", "yes"),
+                       ("keepaspect", "no"), ("osd-level", "0"), ("sid", "no"), ("sub-auto", "no"), ("idle", "yes"), ("keep-open", "yes"),
                        ("user-agent", new.headers["User-Agent"] ?? agent), ("cache", "yes"), ("demuxer-max-bytes", "96MiB"), ("demuxer-max-back-bytes", "48MiB"),
                        ("demuxer-readahead-secs", "60"), ("network-timeout", "30"), ("vd-lavc-dr", "yes"), ("audio-channels", "stereo")]
         if let r = new.headers["Referer"] { options.append(("referrer", r)) }
@@ -188,7 +193,10 @@ struct VideoView: UIViewRepresentable {
         override func layoutSubviews() {
             super.layoutSubviews()
             CATransaction.begin(); CATransaction.setDisableActions(true)
-            layer.sublayers?.forEach { $0.frame = bounds }
+            for l in layer.sublayers ?? [] where l.bounds.width > 0 {
+                l.position = CGPoint(x: bounds.midX, y: bounds.midY)
+                l.setAffineTransform(CGAffineTransform(scaleX: bounds.width / l.bounds.width, y: bounds.height / l.bounds.height))
+            }
             CATransaction.commit()
         }
     }

@@ -289,7 +289,8 @@ final class Subtitler: ObservableObject {
                 guard let a = r["start"] as? Double, let b = r["end"] as? Double, t >= a - 1, t <= b + 1 else { continue }
                 bufferEnd = b
                 let from = max(a, track.next(max(a, t))), to = min(from + 28, b), last = bufferComplete && to >= b
-                if to - from >= (track.done.isEmpty ? 5 : 8) || (last && to - from > 0.5) { return Piece(from: from, to: to, last: last, live: true) }
+                let least = track.done.isEmpty ? 5.0 : from - t > (models.main?.cost ?? 3) * 1.3 + 3 ? 20 : 8 // longer pieces give better subtitles
+                if to - from >= least || (last && to - from > 0.5) { return Piece(from: from, to: to, last: last, live: true) }
             }
             return nil
         }

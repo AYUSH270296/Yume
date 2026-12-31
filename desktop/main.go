@@ -284,6 +284,7 @@ func main() {
 	go func() { <-stop; a.mpv.call("quit") }()
 	debug.FreeOSMemory() // the pictures are on disk now
 	go a.powerLoop()
+	go a.fetchLoop()
 	go a.engineLoop()
 	go a.gateLoop()
 	a.eventLoop()

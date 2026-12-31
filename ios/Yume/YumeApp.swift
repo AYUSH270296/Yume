@@ -96,6 +96,7 @@ struct StartView: View {
     @State private var link = false
     @State private var address = ""
     @State private var settings = false
+    @Environment(\.verticalSizeClass) private var height
 
     var body: some View {
         GeometryReader { g in
@@ -119,7 +120,7 @@ struct StartView: View {
         ZStack(alignment: .topTrailing) {
             Look.scene.resizable().aspectRatio(contentMode: .fill).frame(width: g.size.width, height: g.size.height, alignment: .top).clipped()
                 .accessibilityLabel("Yume")
-            buttons.frame(width: g.size.width * 0.42).padding(.trailing, g.size.width * 0.035).padding(.top, min(g.size.width * 9 / 16 * 0.5, g.size.height - 176))
+            buttons(low: true).frame(width: g.size.width * 0.42).padding(.trailing, g.size.width * 0.035).padding(.top, min(g.size.width * 9 / 16 * 0.55, g.size.height - 132))
         }
     }
 
@@ -134,14 +135,14 @@ struct StartView: View {
                     Text("YUME").font(.system(size: 46, weight: .bold, design: .serif)).kerning(8)
                     Text("夢").font(.custom("HiraMinProN-W6", size: 34))
                 }.foregroundStyle(Look.gold)
-                buttons
+                buttons(low: false)
                 Spacer(minLength: 0)
             }.padding(.top, 22).padding(.horizontal, 22).frame(maxWidth: 560, maxHeight: .infinity).frame(maxWidth: .infinity).background(Look.panel)
         }
     }
 
-    private var buttons: some View {
-        VStack(spacing: 10) {
+    private func buttons(low: Bool) -> some View {
+        VStack(spacing: low ? 7 : 10) {
             HStack(spacing: 10) { item("Open video", "play.fill", main: true) { pick = true }; item("Link", "link") { link = true } }
             HStack(spacing: 10) {
                 item("Channels", "tv") { if home.channels.isEmpty { link = true } else { home.showChannels = true } }
@@ -164,7 +165,7 @@ struct StartView: View {
     private func item(_ t: String, _ icon: String, main: Bool = false, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             Label(t, systemImage: icon).font(.system(.body, design: .serif).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, minHeight: 48).background(main ? Look.red : Look.night.opacity(0.82), in: .rect(cornerRadius: 12))
+                .frame(maxWidth: .infinity, minHeight: height == .compact ? 38 : 48).background(main ? Look.red : Look.night.opacity(0.82), in: .rect(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Look.gold.opacity(0.35)))
         }.foregroundStyle(.white)
     }

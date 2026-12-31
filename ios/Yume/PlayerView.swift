@@ -24,7 +24,8 @@ struct PlayerView: View {
                 if inRoom { // a still picture: nothing to redraw, so it costs no battery
                     Look.room.resizable().frame(width: g.size.width, height: roomHeight(g.size)).accessibilityHidden(true)
                 }
-                VideoView(layer: player.layer).frame(width: place.width, height: place.height)
+                let shape = pictureSize(place.size)
+                VideoView(layer: player.layer).frame(width: shape.width, height: shape.height).frame(width: place.width, height: place.height)
                     .clipShape(.rect(cornerRadius: inRoom ? place.height * 0.045 : 0)).offset(x: place.minX, y: place.minY)
                 caption(place, g).allowsHitTesting(false)
             }
@@ -47,9 +48,15 @@ struct PlayerView: View {
         return CGRect(x: glass.minX * s.width, y: glass.minY * h, width: glass.width * s.width, height: glass.height * h)
     }
 
+    private func pictureSize(_ s: CGSize) -> CGSize {
+        guard player.aspect > 0, s.height > 0 else { return s }
+        let wide = (player.aspect > s.width / s.height) != player.fill
+        return wide ? CGSize(width: s.width, height: s.width / player.aspect) : CGSize(width: s.height * player.aspect, height: s.height)
+    }
+
     private func caption(_ place: CGRect, _ g: GeometryProxy) -> some View {
         // Where the picture really is, so that lines sit on it rather than below it.
-        let h = player.aspect > 0 && !player.fill ? min(place.height, place.width / player.aspect) : place.height
+        let h = min(place.height, pictureSize(place.size).height)
         let bottom = place.midY + h / 2
         let points = max(15, min(place.width / 30, 26)) * size
         return VStack(spacing: 6) {

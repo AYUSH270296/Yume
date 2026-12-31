@@ -601,8 +601,9 @@ end)
 ---------- messages ----------
 local note = mp.create_osd_overlay("ass-events")
 local note_text, toast_text, toast_timer = "", "", nil
+local fetch_text = "" -- the download of the speech model, shown on the start screen
 local function show_message()
-    local text = toast_text ~= "" and toast_text or note_text
+    local text = toast_text ~= "" and toast_text or note_text ~= "" and note_text or idle and fetch_text or ""
     message = text ~= ""
     if message then
         note.res_x, note.res_y = 1280, 720
@@ -620,3 +621,6 @@ mp.register_script_message("toast", function(t)
     toast_timer = mp.add_timeout(4, function() toast_text = ""; show_message() end)
     show_message()
 end)
+mp.register_script_message("fetch", function(t) fetch_text = t; show_message() end)
+mp.register_script_message("fetching", function(t) if not idle then mp.commandv("script-message-to", mp.get_script_name(), "toast", t) end end)
+mp.observe_property("idle-active", "bool", function() show_message() end)

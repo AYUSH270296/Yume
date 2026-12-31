@@ -42,12 +42,12 @@ Family visiting? Both the cheeky visitor and the little greetings can be switche
 ## Please read this before you install
 
 **Subtitles are good, not perfect.**
-- They are made by a speech model (Whisper). Expect mistakes, above all with names, slang, songs, shouting and people talking over each other. Now and then it writes something nobody said.
+- They are made by a speech model (Whisper). Expect mistakes, above all with names, slang, songs, shouting and people talking over each other. Music shows are the hardest of all. Now and then it writes something nobody said.
 - They will not match the work of a human translator. Do not rely on them for anything important.
 - Translation goes **into English only**.
 
 **It needs some patience and some power.**
-- The first video downloads a model: 252 MB, and later up to about 1.1 GB if your computer can use it.
+- When Yume first opens, it downloads a speech model: 252 MB, and later up to about 1.1 GB if your computer can use it. You can watch meanwhile, and an interrupted download continues where it stopped.
 - After a jump to a new place, subtitles take a few seconds, longer on old computers.
 - Making subtitles is real work. A laptop will get warmer and its battery will drain faster. *Light* mode helps.
 
@@ -62,7 +62,7 @@ Family visiting? Both the cheeky visitor and the little greetings can be switche
 | | State |
 |---|---|
 | **Windows 10/11** (64-bit) | Earlier versions were used on one laptop with Intel Iris Xe graphics. The newest version has only been checked in Wine. NVIDIA and AMD cards have not been tried. |
-| **Mac, Intel** (macOS 15 or newer) | Builds. Nobody has reported running it yet. |
+| **Mac, Intel** (macOS 15 or newer) | First tried on one computer: it starts, plays and shows the television room. Subtitles run on the processor only, so expect them to be slower than on Windows. |
 | **Mac, Apple silicon** (macOS 15 or newer) | New build, not tried yet. |
 | **iPhone** (iOS 18 or newer) | Early version. It plays and writes subtitles in Apple's simulator. Never run on a real iPhone yet, so its speed and warmth are unknown. |
 

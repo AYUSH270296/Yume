@@ -26,21 +26,27 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [x] Kotatsu room with CRT, rakugo theatre, soft glow, removal of black bars inside a video
 
 **Built, but not yet tried on real hardware**
-- [ ] Mac with Intel processor
+- [x] Mac with Intel processor: starts, plays, television room (subtitles still to be judged)
 - [ ] Mac with Apple silicon
 - [ ] Windows with NVIDIA or AMD graphics
 - [ ] Processors without AVX2
 
-**iPhone: written, first builds pending**
-- [ ] Player for files, IPTV and YouTube
+**iPhone: works in Apple's simulator**
+- [x] Plays files and writes English subtitles for Japanese speech
+- [ ] IPTV and YouTube, written but not tried
 - [ ] Whisper on the Neural Engine. The default for iPhone 14 and newer is the full large model (947 MB); lighter ones can be chosen
 - [ ] Works in short bursts, then rests, and slows down when iOS reports that the phone is getting warm
-- [ ] An unsigned IPA built here, for installing with AltStore, SideStore or Sideloadly
+- [x] An unsigned IPA built here, for installing with AltStore, SideStore or Sideloadly
 - [ ] Tried on a real iPhone, for speed and above all for heat
 - [ ] The rakugo theatre, which so far exists only on the computer
 
+**Accuracy** (see [accuracy](accuracy))
+- [x] A repeatable test on Japanese speech: clean, fast, and with music and a crowd
+- [x] Voices over loud music are no longer skipped
+- [ ] Two steps, first Japanese text and then a small translation model, if the test shows it is better
+- [ ] Training a model of our own, only if the test shows that nothing existing is good enough
+
 **Ideas for later**
-- [ ] A separate translation model, for better English than Whisper alone gives
 - [ ] The computer makes the subtitles, the phone only plays them
 
 ## What it will probably never be

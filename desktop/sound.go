@@ -154,6 +154,16 @@ func level(pcm []byte) []byte {
 	return out
 }
 
+// quiet is true when there is nothing to hear at all.
+func quiet(pcm []byte) bool {
+	var s float64
+	for i := 0; i+1 < len(pcm); i += 2 {
+		v := float64(int16(binary.LittleEndian.Uint16(pcm[i:]))) / 32768
+		s += v * v
+	}
+	return math.Sqrt(s/float64(len(pcm)/2+1)) < 0.003
+}
+
 // isMusic is true for sound without the little gaps that talking always has.
 func isMusic(pcm []byte) bool {
 	const win = rate / 5

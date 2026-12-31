@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -37,70 +36,7 @@ const (
 	bestModel  = "ggml-large-v3-q5_0.bin"
 )
 
-const modelURL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
-
-func download(ctx context.Context, dir, file string, progress func(int)) error {
-	dst := filepath.Join(dir, file)
-	if _, err := os.Stat(dst); err == nil {
-		return nil
-	}
-	// The first answer (before the redirect to storage) carries the official SHA-256.
-	want := ""
-	client := &http.Client{CheckRedirect: func(r *http.Request, _ []*http.Request) error {
-		if r.Response != nil {
-			if e := strings.Trim(r.Response.Header.Get("X-Linked-Etag"), `"`); len(e) == 64 {
-				want = e
-			}
-		}
-		return nil
-	}}
-	req, _ := http.NewRequestWithContext(ctx, "GET", modelURL+file, nil)
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("download server said %s", resp.Status)
-	}
-	tmp, err := os.CreateTemp(dir, file+".part*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	defer tmp.Close()
-	h := sha256.New()
-	buf := make([]byte, 1<<20)
-	var n int64
-	last := -1
-	for {
-		k, err := resp.Body.Read(buf)
-		if _, werr := tmp.Write(buf[:k]); werr != nil {
-			return werr
-		}
-		h.Write(buf[:k])
-		n += int64(k)
-		if resp.ContentLength > 0 {
-			if p := int(n * 100 / resp.ContentLength); p != last {
-				last = p
-				progress(p)
-			}
-		}
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-	}
-	if (resp.ContentLength > 0 && n != resp.ContentLength) || (want != "" && hex.EncodeToString(h.Sum(nil)) != want) {
-		return errors.New("the download was damaged, please try again")
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), dst)
-}
+var modelURL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
 
 // Tuned on Japanese speech under music: hear quiet lines, and keep whole exchanges together
 // instead of cutting them into snippets that make no sense on their own.
@@ -169,7 +105,7 @@ func (w *Whisper) check(ctx context.Context, rounds int) (float64, error) {
 	var took float64
 	for i := 0; i < rounds; i++ { // the first round on a graphics card includes one-time preparation
 		began := time.Now()
-		cues, err := w.transcribe(ctx, checkWAV, "en", false)
+		cues, err := w.transcribe(ctx, checkWAV, "en", false, true)
 		if err != nil {
 			return 0, err
 		}
@@ -385,7 +321,9 @@ func (a *App) slower(model string) {
 
 func (w *Whisper) stop() { w.cmd.Process.Kill(); <-w.dead }
 
-func (w *Whisper) transcribe(ctx context.Context, wav []byte, lang string, translate bool) ([]Cue, error) {
+// transcribe turns sound into subtitles. The detector finds the speech first, which keeps the engine from
+// repeating itself. Without it the engine hears everything, also singing and talking over loud music.
+func (w *Whisper) transcribe(ctx context.Context, wav []byte, lang string, translate, detector bool) ([]Cue, error) {
 	var body bytes.Buffer
 	f := multipart.NewWriter(&body)
 	p, _ := f.CreateFormFile("file", "a.wav")
@@ -397,6 +335,7 @@ func (w *Whisper) transcribe(ctx context.Context, wav []byte, lang string, trans
 	for k, v := range tuning {
 		f.WriteField(k, v)
 	}
+	f.WriteField("vad", strconv.FormatBool(detector))
 	f.Close()
 	req, _ := http.NewRequestWithContext(ctx, "POST", w.base+"/inference", &body)
 	req.Header.Set("Content-Type", f.FormDataContentType())
@@ -412,6 +351,8 @@ func (w *Whisper) transcribe(ctx context.Context, wav []byte, lang string, trans
 		Segments []struct {
 			Text       string
 			Start, End float64
+			Confidence float64 `json:"avg_logprob"`
+			Silence    float64 `json:"no_speech_prob"`
 		}
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
@@ -421,7 +362,14 @@ func (w *Whisper) transcribe(ctx context.Context, wav []byte, lang string, trans
 	for _, s := range out.Segments {
 		// Nobody speaks 45 letters a second: the engine sometimes repeats a sentence in a tiny gap.
 		tooFast := s.End-s.Start < 1 && float64(len([]rune(s.Text))) > 45*(s.End-s.Start)+10
+		if !detector && (s.Confidence < -1 || s.Silence > 0.6) { // a guess rather than something heard
+			continue
+		}
 		if t := cleanText(s.Text); t != "" && !tooFast {
+			if n := len(cues); !detector && n > 0 && cues[n-1].Text == t {
+				cues[n-1].End = s.End // over music the engine tends to repeat a line
+				continue
+			}
 			cues = append(cues, Cue{s.Start, s.End, t})
 		}
 	}

@@ -17,6 +17,10 @@ rm -rf stage; C=stage/Yume.app/Contents; mkdir -p "$C/MacOS" "$C/Resources" unpa
 [ -f "$MPV_ZIP" ] || curl -fsSLO "https://github.com/mpv-player/mpv/releases/download/$MPV/$MPV_ZIP"
 unzip -qo "$MPV_ZIP" -d unpacked; for t in unpacked/*.tar.gz; do tar xzf "$t" -C unpacked; done
 cp -R unpacked/mpv.app "$C/Resources/"
+# The menu bar and the Dock take their name and picture from the player inside.
+M="$C/Resources/mpv.app/Contents"; cp "$ROOT/desktop/packaging/Yume.icns" "$M/Resources/icon.icns"
+/usr/libexec/PlistBuddy -c "Set :CFBundleName Yume" -c "Set :CFBundleIdentifier io.github.yume.window" -c "Delete :CFBundleIconName" "$M/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Yume" "$M/Info.plist" || /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Yume" "$M/Info.plist"
 cp build/bin/whisper-server "$ROOT/desktop/packaging/Yume.icns" "$C/Resources/"; cp "$ROOT/desktop/packaging/Info.plist" "$C/"
 (cd "$ROOT/desktop" && CGO_ENABLED=0 GOOS=darwin GOARCH=$GOARCH go build -trimpath -ldflags "-s -w" -o "$W/$C/MacOS/Yume" .)
 # Not a paid Apple certificate: this only makes the app run on Apple silicon at all.

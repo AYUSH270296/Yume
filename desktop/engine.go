@@ -15,6 +15,7 @@ const (
 	firstLen = 15.0 // a shorter first piece makes subtitles appear sooner
 	pieceLen = 28.0 // Whisper listens to at most 30 seconds at a time
 	liveMin  = 8.0
+	liveLong = 20.0
 )
 
 // piece is one stretch of audio to turn into subtitles.
@@ -95,7 +96,12 @@ func (a *App) plan() (p piece, ok bool) {
 			p.from = max(r.Start, a.track.next(max(r.Start, pos)))
 			p.to = min(p.from+pieceLen, r.End)
 			p.last = cs.EOF && p.to >= r.End
-			if n := p.to - p.from; n >= liveMin || (first && n >= 5) || (p.last && n > 0.5) {
+			// More context means better subtitles, so collect longer pieces while there are subtitles in hand.
+			least := liveMin
+			if p.from-pos > a.cost*1.3+3 {
+				least = liveLong
+			}
+			if n := p.to - p.from; n >= least || (first && n >= 5) || (p.last && n > 0.5) {
 				return p, true
 			}
 		}
@@ -199,13 +205,17 @@ func (a *App) run(ctx context.Context, w *Whisper, p piece, lang string, transla
 		s.a = min(s.a, start)
 	}
 	began := time.Now()
-	cues, err := w.transcribe(ctx, wavFile(level(pcm)), lang, translate)
+	loud := wavFile(level(pcm))
+	cues, err := w.transcribe(ctx, loud, lang, translate, true)
+	if err == nil && len(cues) == 0 && !quiet(pcm) { // the detector misses voices over music, as in a concert or show
+		cues, err = w.transcribe(ctx, loud, lang, translate, false)
+	}
 	if err != nil {
 		return span{}, nil, 0, err
 	}
 	took := time.Since(began).Seconds()
 	if len(cues) == 0 && isMusic(pcm) { // a sign that Yume is listening during songs
-		return s, []Cue{{p.from + 0.2, p.from + 5, "♪"}}, 0, nil
+		return s, []Cue{{p.from + 0.2, p.from + 5, "♪"}}, took, nil
 	}
 	for i := range cues {
 		cues[i].Start += start
@@ -280,6 +290,20 @@ func (a *App) engineLoop() {
 			}
 		}
 		model := a.modelFor(network)
+		if !a.have(model) { // still on its way, see fetchLoop: use what is here until then
+			if model = loaded; w == nil {
+				model = ""
+				for _, m := range []string{bestModel, goodModel, smallModel, fastModel} {
+					if model == "" && a.have(m) && rank[m] <= max(rank[a.modelFor(network)], rank[smallModel]) {
+						model = m
+					}
+				}
+			}
+			if model == "" {
+				cancel()
+				continue
+			}
+		}
 		better := false
 		if w != nil && rank[model] > rank[loaded] {
 			// Change to the better model only with enough subtitles in hand, so nobody notices.
