@@ -29,7 +29,6 @@ Yume has opinions about what you watch. It only reads the title, it tells nobody
 ![The older geisha hides behind her fan: My, my... how naughty!](docs/screenshots/how-naughty.jpg)
 
 - **Watching something spicy?** She will know. The senior geisha of the house slides in from the corner, looks at you over her fan and says *"My, my... how naughty!"* Then she giggles and leaves you to it. She stays fully dressed at all times. What the rest of the cast on your screen is wearing is between you and your playlist.
-- **City Hunter counts as spicy.** Ryo Saeba knows what he did.
 - **Samurai get a curtain.** Period dramas open in a rakugo theatre, with a different host each time. Leave early and you will hear about it: *"Leaving already? Please do visit again!"*
 - **Horror gets a warning.** *"Whatever you do, don't look back."* This is not very helpful.
 - **Sport, news, music, cartoons and anime** each have their own fan in the corner. *"Go team, go! Ganbare!!"*
