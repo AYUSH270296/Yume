@@ -37,16 +37,6 @@ jobs:
       - run: scripts/build-mac.sh ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with: { name: "Yume-Mac-${{ matrix.arch }}", path: dist/*.dmg }
-  iphone:
-    name: iPhone app (unsigned)
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - run: X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"; xcodebuild -version
-      - run: brew install --quiet xcodegen
-      - run: scripts/build-ios.sh
-      - uses: actions/upload-artifact@v4
-        with: { name: Yume-iPhone, path: dist/Yume.ipa }
   iphone-check:
     name: iPhone app in the simulator
     runs-on: macos-15
