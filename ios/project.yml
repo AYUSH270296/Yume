@@ -6,7 +6,7 @@ options:
 packages:
   WhisperKit: { url: https://github.com/argmaxinc/WhisperKit, exactVersion: 1.2.0 }
   MPVKit: { url: https://github.com/mpvkit/MPVKit, exactVersion: 1.1.1 }
-  YouTubeKit: { url: https://github.com/alexeichhorn/YouTubeKit, exactVersion: 0.4.9 }
+  YouTubeKit: { url: https://github.com/alexeichhorn/YouTubeKit, revision: 90a6270e62b6db94340e7bd4b09d1280e6ea8073 }
 targets:
   Yume:
     type: application
