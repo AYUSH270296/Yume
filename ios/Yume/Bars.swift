@@ -35,7 +35,9 @@ extension MPV {
     /// The current frame as mpv sees it.
     func bars() -> Bars? {
         var result = mpv_node()
-        var args: [UnsafePointer<CChar>?] = ["screenshot-raw", "video"].map { UnsafePointer(strdup($0)) } + [nil]
+        let words: [String] = ["screenshot-raw", "video"]
+        var args: [UnsafePointer<CChar>?] = words.map { (w: String) -> UnsafePointer<CChar>? in UnsafePointer(strdup(w)) }
+        args.append(nil)
         defer { for a in args { free(UnsafeMutablePointer(mutating: a)) } }
         guard mpv_command_ret(handle, &args, &result) >= 0 else { return nil }
         defer { mpv_free_node_contents(&result) }
