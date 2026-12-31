@@ -155,9 +155,10 @@ final class Player: ObservableObject {
         let smooth = !new.ways.isEmpty
         if smooth { media.preferredMaximumResolution = CGSize(width: 1920, height: 1080) } // more would only warm the phone
         if relay != nil || smooth { media.add(frames) }
-        let p = AVPlayer(playerItem: media)
+        let p = AVPlayer()
+        if smooth { p.appliesMediaSelectionCriteriaAutomatically = false } // the original sound, not one translated by a machine. Must come before the video.
+        p.replaceCurrentItem(with: media)
         p.automaticallyWaitsToMinimizeStalling = true
-        if smooth { p.appliesMediaSelectionCriteriaAutomatically = false } // the original sound, not one translated by a machine
         p.preventsDisplaySleepDuringVideoPlayback = false
         apple = p
         let l = AVPlayerLayer(player: p)

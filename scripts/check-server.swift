@@ -28,11 +28,12 @@ run("curl", ["-sS", "-m", "10", "-D", "-", "-H", "Range: bytes=0-", "-o", "range
 run("ffmpeg", ["-hide_banner", "-t", "1", "-i", base + "picture", "-f", "null", "-"])
 run("ffmpeg", ["-hide_banner", "-t", "1", "-i", base + "main.m3u8", "-f", "null", "-"])
 func watch(_ name: String, _ u: String) async throws -> Bool {
-    let item = AVPlayerItem(url: URL(string: u)!), player = AVPlayer(playerItem: item)
+    let item = AVPlayerItem(url: URL(string: u)!), player = AVPlayer()
+    player.appliesMediaSelectionCriteriaAutomatically = false // must come before the video
+    player.replaceCurrentItem(with: item)
     let frames = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
     item.add(frames)
     item.preferredMaximumResolution = CGSize(width: 1920, height: 1080)
-    player.appliesMediaSelectionCriteriaAutomatically = false
     player.play()
     var pictures = 0
     for _ in 0 ..< 20 {
@@ -47,5 +48,6 @@ func watch(_ name: String, _ u: String) async throws -> Bool {
 let pair = try await watch("pair", base + "main.m3u8")
 let m = try await Manifest(URL(string: a[3])!)
 print("MANIFEST live", m.live, "sound", m.sound ?? "-", "picture", m.picture ?? "-", "|", m.note)
-let tube = try await watch("tube", a[3])
+var tube = true
+for n in 1 ... 6 { if try await !watch("tube \(n)", a[3]) { tube = false } } // several times: the dubbed sound was sometimes taken
 exit(pair && tube && !m.live && m.sound?.hasSuffix("tube-a.m3u8") == true && m.picture?.hasSuffix("tube-v.m3u8") == true ? 0 : 1)
