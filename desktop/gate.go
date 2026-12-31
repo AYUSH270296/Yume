@@ -234,9 +234,10 @@ func (a *App) checkTracks() {
 
 // Finished subtitles are remembered, so a video that was watched before has them at once.
 type saved struct {
-	Model string
-	Cues  []Cue
-	Done  [][2]float64
+	Version int // 2: lines no longer stay for a whole pause
+	Model   string
+	Cues    []Cue
+	Done    [][2]float64
 }
 
 func (a *App) cacheFile(path string) string {
@@ -261,7 +262,7 @@ func (a *App) recall(file string) {
 		return
 	}
 	var s saved
-	if json.Unmarshal(b, &s) != nil {
+	if json.Unmarshal(b, &s) != nil || s.Version != 2 {
 		return
 	}
 	a.mu.Lock()
@@ -283,7 +284,7 @@ func (a *App) remember() {
 	if a.memory == "" {
 		return
 	}
-	s := saved{Model: a.madeWith, Cues: a.track.cues}
+	s := saved{Version: 2, Model: a.madeWith, Cues: a.track.cues}
 	for _, d := range a.track.done {
 		s.Done = append(s.Done, [2]float64{d.a, d.b})
 	}

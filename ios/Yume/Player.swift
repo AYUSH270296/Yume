@@ -14,6 +14,7 @@ struct Item: Identifiable, Equatable {
     var headers: [String: String] = [:]
     var scoped: URL? = nil        // a file outside the app needs permission while it plays
     var backup: String? = nil     // the same video, simpler, in case there is no picture
+    var smooth: String? = nil     // the same video as one stream for Apple's player
     var courier: Courier? = nil   // fetches it, as long as this item exists
     static func == (a: Item, b: Item) -> Bool { a.key == b.key && a.url == b.url }
     var isLocal: Bool { !url.contains("://") || url.hasPrefix("file://") }
@@ -95,7 +96,7 @@ final class Player: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = true
         let choice = PlayerChoice.now, kind = (new.url.components(separatedBy: "?")[0] as NSString).pathExtension.lowercased()
         let simple = new.audio == nil && ["mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav"].contains(kind)
-        if choice == .auto || choice == .apple, simple || new.fromBuffer { openApple(new, simple: simple) } else { openMPV(new, fast: choice == .fast && new.fromBuffer) }
+        if choice == .auto || choice == .apple, simple || new.smooth != nil || new.fromBuffer { openApple(new, simple: simple || new.smooth != nil) } else { openMPV(new, fast: choice == .fast && new.fromBuffer) }
     }
 
     // MARK: Apple's player
@@ -106,7 +107,7 @@ final class Player: ObservableObject {
         beat = Task { [weak self] in
             var relay: Relay?
             do {
-                var url = new.isLocal ? URL(fileURLWithPath: new.url.replacingOccurrences(of: "file://", with: "")) : URL(string: new.url)
+                var url = new.isLocal ? URL(fileURLWithPath: new.url.replacingOccurrences(of: "file://", with: "")) : URL(string: new.smooth ?? new.url)
                 if !simple {
                     let r = try Relay(new.url, headers: new.headers)
                     relay = r
@@ -132,7 +133,9 @@ final class Player: ObservableObject {
         media.preferredForwardBufferDuration = relay == nil ? 0 : 6 // the relay already keeps everything
         media.automaticallyPreservesTimeOffsetFromLive = false
         let frames = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 320, kCVPixelBufferHeightKey as String: 180])
-        media.add(frames)
+        // Copies of the picture, to find black bars and to notice when there is no picture at all.
+        let smooth = new.smooth != nil
+        if relay != nil || smooth { media.add(frames) }
         let p = AVPlayer(playerItem: media)
         p.automaticallyWaitsToMinimizeStalling = true
         p.preventsDisplaySleepDuringVideoPlayback = false
@@ -145,7 +148,7 @@ final class Player: ObservableObject {
         if saved > 20 && relay == nil { await p.seek(to: CMTime(seconds: saved - 3, preferredTimescale: 600)) }
         apply()
         if direct, url.isFileURL { Task { [weak self] in await self?.glance(at: new, url) } }
-        var idle = 0, tick = 0
+        var idle = 0, tick = 0, looks = 0, missing = 0
         while !Task.isCancelled {
             try await Task.sleep(for: .milliseconds(100))
             tick += 1
@@ -165,13 +168,24 @@ final class Player: ObservableObject {
                 let end = d.isFinite && d > 0 && time >= d - 0.15
                 if end != ended { ended = end }
             }
-            if relay != nil, Self.dueForBars(tick), !buffering, p.timeControlStatus == .playing, let f = frames.copyPixelBuffer(forItemTime: p.currentTime(), itemTimeForDisplay: nil) {
-                noticed(await Task.detached(priority: .utility) {
+            let due = smooth ? looks < 8 && tick % (looks < 4 ? 20 : 50) == 10 : relay != nil && Self.dueForBars(tick)
+            let copy = due && !buffering && p.timeControlStatus == .playing ? frames.copyPixelBuffer(forItemTime: p.currentTime(), itemTimeForDisplay: nil) : nil
+            if smooth, due, !buffering, p.timeControlStatus == .playing, looks == 0, copy == nil {
+                missing += 1
+                if missing > 5 { throw Failure("there is no picture") }
+            }
+            if let f = copy {
+                if looks == 0 { Log.write("picture \(Int(media.presentationSize.width))x\(Int(media.presentationSize.height)) arrives") }
+                looks += 1
+                let found: Bars? = await Task.detached(priority: .utility) {
                     CVPixelBufferLockBaseAddress(f, .readOnly)
                     defer { CVPixelBufferUnlockBaseAddress(f, .readOnly) }
                     if Log.testing { Log.write("live picture \(CVPixelBufferGetWidth(f))x\(CVPixelBufferGetHeight(f))") }
                     return CVPixelBufferGetBaseAddress(f).flatMap { Bars.look($0, width: CVPixelBufferGetWidth(f), height: CVPixelBufferGetHeight(f), stride: CVPixelBufferGetBytesPerRow(f)) }
-                }.value)
+                }.value
+                if smooth, found == nil, tick < 1200 { looks = min(looks, 1) } // too dark to tell, look again
+                noticed(found)
+                if smooth, looks == 8 { media.remove(frames) } // done with looking, so save the work
             }
             if tick % 50 == 0 { count(dropped: media.accessLog()?.events.reduce(0) { $0 + max(0, $1.numberOfDroppedVideoFrames) } ?? 0) }
             let s = media.presentationSize
@@ -239,6 +253,7 @@ final class Player: ObservableObject {
             let now = m.num("time-pos")
             guard tick % 5 == 1 else { Task { @MainActor in if self?.mpv === m { self?.time = now } }; return }
             let length = m.num("duration"), shape = m.num("video-params/aspect"), waits = m.flag("paused-for-cache") || m.flag("seeking") || m.str("time-pos").isEmpty, eof = m.flag("eof-reached")
+            let blank = new.isYouTube && now > 1 && !waits && m.num("estimated-vf-fps") == 0 && m.num("video-out-params/w") == 0
             let own = m.str("sub-text")
             if tick % 50 == 1 { let n = Int(m.num("frame-drop-count") + m.num("decoder-frame-drop-count")); Task { @MainActor in if self?.mpv === m { self?.count(dropped: n) } } }
             if tryBars, tick % 20 == 11, !waits { let b = m.bars(); Task { @MainActor in if self?.mpv === m { self?.noticed(b) } } }
@@ -259,7 +274,7 @@ final class Player: ObservableObject {
                 if self.buffering != waits { self.buffering = waits }
                 if self.ended != eof { self.ended = eof }
                 // Sound but no picture: take the simpler version.
-                self.blind = shape == 0 && now > 1 && !waits ? self.blind + 1 : 0
+                self.blind = (shape == 0 || (new.isYouTube && blank)) && now > 1 && !waits ? self.blind + 1 : 0
                 if self.blind > 8, let b = new.backup {
                     Log.write("no picture, using the simpler version")
                     var simple = new
@@ -441,16 +456,21 @@ enum YouTubeLink {
         if let live = try? await video.livestreams.first(where: { $0.streamType == .hls }) { return Item(title: title, url: live.url.absoluteString, key: "live:\(id)") }
         let all = try await video.streams.filter(\.isNativelyPlayable)
         let picture = all.filter { $0.includesVideoTrack && !$0.includesAudioTrack && $0.videoCodec == .avc1 && ($0.videoResolution ?? 0) <= 1080 }.max { ($0.videoResolution ?? 0, $0.bitrate ?? 0) < ($1.videoResolution ?? 0, $1.bitrate ?? 0) }
-        let sound = all.filter { $0.includesAudioTrack && !$0.includesVideoTrack }.max { ($0.bitrate ?? 0) < ($1.bitrate ?? 0) }
+        let sound = all.filter { $0.includesAudioTrack && !$0.includesVideoTrack && $0.audioCodec == .mp4a }.max { ($0.bitrate ?? 0) < ($1.bitrate ?? 0) }
         let both = all.filter(\.includesVideoAndAudioTrack).max { ($0.videoResolution ?? 0) < ($1.videoResolution ?? 0) }
         Log.write("YouTube: picture \(picture?.videoResolution ?? 0), sound \(sound != nil), simple \(both?.videoResolution ?? 0)")
         var links: [String: URL] = [:]
         if let picture, let sound { try await picture.waitUntilAvailable(); try await sound.waitUntilAvailable(); links["picture"] = picture.url; links["sound"] = sound.url }
         if let both { if links.isEmpty { try await both.waitUntilAvailable() }; links["both"] = both.url }
         guard !links.isEmpty else { throw Failure("YouTube did not give this video to Yume.") }
+        return try await item(links, title: title, key: "youtube:\(id)")
+    }
+
+    static func item(_ links: [String: URL], title: String, key: String) async throws -> Item {
         let courier = Courier(links), base = try await courier.start(), separate = links["picture"] != nil
-        return Item(title: title, url: base + (separate ? "picture" : "both"), audio: separate ? base + "sound" : nil, key: "youtube:\(id)",
-                    backup: separate && both != nil ? base + "both" : nil, courier: courier)
+        let smooth = separate ? await courier.smooth() : false
+        return Item(title: title, url: base + (separate ? "picture" : "both"), audio: separate ? base + "sound" : nil, key: key,
+                    backup: separate && links["both"] != nil ? base + "both" : nil, smooth: smooth ? base + "main.m3u8" : nil, courier: courier)
     }
 }
 

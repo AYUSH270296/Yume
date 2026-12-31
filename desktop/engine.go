@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -215,8 +216,33 @@ func (a *App) run(ctx context.Context, w *Whisper, p piece, lang string, transla
 	if err != nil {
 		return span{}, nil, 0, err
 	}
-	took := time.Since(began).Seconds()
-	if len(cues) == 0 && isMusic(pcm) { // a sign that Yume is listening during songs
+	music, first := isMusic(pcm), time.Since(began).Seconds()
+	for i := range cues {
+		cues[i] = settle(cues[i], pcm, music)
+	}
+	// Stretches with sound but without a line get a second try, when the video is far enough behind.
+	if len(cues) > 0 {
+		all := loudness(pcm)
+		left := p.from - a.mpv.num("time-pos") - first*1.5 - 4
+		for _, h := range holes(cues, float64(len(pcm))/2/rate) {
+			part := pcm[int(h.a*rate)*2 : min(len(pcm), int(h.b*rate)*2)]
+			if left < first || quiet(part) || loudness(part) < all*0.5 {
+				continue
+			}
+			left -= first
+			more, err := w.transcribe(ctx, wavFile(level(part)), lang, translate, false)
+			if err != nil {
+				break
+			}
+			for _, c := range more {
+				c = settle(c, part, music)
+				cues = append(cues, Cue{c.Start + h.a, min(c.End+h.a, h.b+0.5), c.Text})
+			}
+		}
+		sort.SliceStable(cues, func(i, j int) bool { return cues[i].Start < cues[j].Start })
+	}
+	took := first // second tries only happen when there is time, so they say nothing about the speed
+	if len(cues) == 0 && music { // a sign that Yume is listening during songs
 		return s, []Cue{{p.from + 0.2, p.from + 5, "♪"}}, took, nil
 	}
 	for i := range cues {

@@ -81,7 +81,28 @@ actor Courier {
         return try await s.start()
     }
 
-    private func source(_ name: String) async -> LocalServer.Source? {
+    private var tables: [String: PartTable] = [:]
+    private func table(_ name: String) async throws -> PartTable {
+        if let t = tables[name] { return t }
+        guard let s = await source(name) else { throw Failure("no \(name)") }
+        guard let t = PartTable(try await s.read(0 ..< min(Self.portion, s.size))) else { throw Failure("the \(name) has no table") }
+        Log.write("courier: \(name) \(t.codec ?? ""), \(t.parts.count) parts, \(t.speed / 1000) kbit/s")
+        tables[name] = t
+        return t
+    }
+    /// True when picture and sound can go to Apple's player as one stream.
+    func smooth() async -> Bool {
+        do { _ = try await (table("picture"), table("sound")); return true } catch { Log.write("courier: \(error.localizedDescription)"); return false }
+    }
+
+    private func source(_ file: String) async -> LocalServer.Source? {
+        if file.hasSuffix(".m3u8") {
+            let name = String(file.dropLast(5))
+            guard let text = try? await (name == "main" ? PartTable.main(picture: table("picture"), sound: table("sound")) : table(name).playlist(name + ".mp4")) else { return nil }
+            let d = Data(text.utf8)
+            return LocalServer.Source(type: "application/vnd.apple.mpegurl", size: d.count) { d.subdata(in: $0) }
+        }
+        let name = file.hasSuffix(".mp4") ? String(file.dropLast(4)) : file
         guard let u = links[name] else { return nil }
         if sizes[name] == nil {
             if let n = URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "clen" })?.value.flatMap({ Int($0) }) { sizes[name] = n
@@ -135,7 +156,7 @@ actor Courier {
             throw last
         }
         portions[key] = t; order.append(key)
-        while order.count > 48 { portions[order.removeFirst()] = nil }
+        while order.count > 32 { portions[order.removeFirst()] = nil }
         return t
     }
     private func count() { refused += 1 }

@@ -89,6 +89,58 @@ func stamp(t float64) string {
 
 const maxCue = 84 // two comfortable lines
 
+// settle corrects lines that got the time of a whole pause. It finds the moment within that time when somebody
+// talks, and lets the line go when it must be over. Times are seconds from the beginning of the sound.
+func settle(c Cue, pcm []byte, music bool) Cue {
+	size := 0.0
+	for _, r := range c.Text {
+		if size++; r > 0x2E80 {
+			size++
+		}
+	}
+	most := min(max(size/9+2, 3), 10)
+	if music {
+		most = min(max(size/5+2, 4), 12)
+	}
+	if c.End-c.Start <= most+1 {
+		return c
+	}
+	const win = rate / 4
+	n, first := int(most*4), max(0, int(c.Start*4))
+	last := min(len(pcm)/2/win, int(c.End*4))
+	at := c.Start
+	if last-first > n {
+		sums := []float64{0}
+		for i := first; i < last; i++ {
+			sums = append(sums, sums[len(sums)-1]+loudness(pcm[i*win*2:(i+1)*win*2]))
+		}
+		best := 0.0
+		for i := 0; i+n < len(sums); i++ {
+			best = max(best, sums[i+n]-sums[i])
+		}
+		for i := 0; i+n < len(sums); i++ {
+			if sums[i+n]-sums[i] >= best*0.85 { // the earliest place that is about as good as the best
+				at = max(at, float64(first+i)/4)
+				break
+			}
+		}
+	}
+	return Cue{at, at + most, c.Text}
+}
+
+// holes are stretches of at least six seconds without a line, up to the end.
+func holes(cues []Cue, length float64) []span {
+	var out []span
+	at := 0.0
+	for _, c := range append(cues[:len(cues):len(cues)], Cue{Start: length, End: length}) {
+		if c.Start-at >= 6 {
+			out = append(out, span{at, c.Start})
+		}
+		at = max(at, c.End)
+	}
+	return out
+}
+
 // split breaks a long subtitle where a reader would pause, sharing its time by length.
 func split(c Cue) []Cue {
 	r := []rune(c.Text)

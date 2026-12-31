@@ -91,6 +91,11 @@ struct RootView: View {
         if a.contains("-small") { home.models.get(.small) }
         if a.contains("-best") { home.models.get(.best) }
         if a.contains("-landscape"), let w = UIApplication.shared.connectedScenes.first as? UIWindowScene { w.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) }
+        // Picture and sound as two files, the way YouTube sends them.
+        if let i = a.firstIndex(of: "-pair"), a.count > i + 2, let p = URL(string: a[i + 1]), let s = URL(string: a[i + 2]) {
+            do { home.play(try await YouTubeLink.item(["picture": p, "sound": s], title: "Pair", key: "youtube:pair")) } catch { Log.write("pair: \(error.localizedDescription)") }
+            return
+        }
         if let i = a.firstIndex(of: "-link"), a.count > i + 1 { return home.open(link: a[i + 1]) }
         guard let i = a.firstIndex(of: "-demo"), a.count > i + 1 else { return }
         home.open(file: URL.documentsDirectory.appending(path: a[i + 1]))

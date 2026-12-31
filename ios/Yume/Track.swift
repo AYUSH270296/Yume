@@ -52,6 +52,34 @@ struct Track: Codable {
     }
 }
 
+/// The engine sometimes gives a short sentence the time of the whole pause after it, or before it. This finds the
+/// moment within that time when somebody talks, and lets the line go when it must be over.
+func settle(_ c: Cue, _ x: [Float], music: Bool) -> Cue {
+    let size = c.text.unicodeScalars.reduce(0.0) { $0 + ($1.value > 0x2E80 ? 2 : 1) }
+    let most = music ? min(max(size / 5 + 2, 4), 12) : min(max(size / 9 + 2, 3), 10)
+    guard c.end - c.start > most + 1 else { return c }
+    let win = rate / 4, first = max(0, Int(c.start * 4)), last = min(x.count / win, Int(c.end * 4)), n = Int(most * 4)
+    guard last - first > n else { return Cue(start: c.start, end: c.start + most, text: c.text) }
+    let loud = (first ..< last).map { i in (x[i * win ..< (i + 1) * win].reduce(Float(0)) { $0 + $1 * $1 } / Float(win)).squareRoot() }
+    var sums = [Float](repeating: 0, count: loud.count + 1)
+    for (i, v) in loud.enumerated() { sums[i + 1] = sums[i] + v }
+    let all = (0 ... loud.count - n).map { sums[$0 + n] - sums[$0] }, best = all.max() ?? 0
+    let at = all.firstIndex { $0 >= best * 0.85 } ?? 0 // the earliest place that is about as good as the best
+    let start = max(c.start, Double(first + at) / 4)
+    return Cue(start: start, end: start + most, text: c.text)
+}
+
+/// Stretches of at least six seconds without a line, up to the last line, or all of it when there is none.
+func holes(_ cues: [Cue], _ length: Double) -> [Span] {
+    guard !cues.isEmpty else { return length >= 12 ? [Span(a: 0, b: length / 2), Span(a: length / 2, b: length)] : [Span(a: 0, b: length)] }
+    var at = 0.0, out: [Span] = []
+    for c in cues {
+        if c.start - at >= 6 { out.append(Span(a: at, b: c.start)) }
+        at = max(at, c.end)
+    }
+    return out
+}
+
 /// Breaks a long subtitle where a reader would pause, sharing its time by length.
 func split(_ c: Cue) -> [Cue] {
     let r = Array(c.text)

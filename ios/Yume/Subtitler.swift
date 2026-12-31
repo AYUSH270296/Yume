@@ -212,6 +212,7 @@ final class Subtitler: ObservableObject {
     private func flow(_ t: Double) {
         if player.relay != nil { bufferEnd = player.liveEnd; bufferComplete = false }
         let jumped = abs(t - before) > 5
+        if jumped { lateUntil = .distantPast }
         before = t
         let ready = models.main != nil || models.quick != nil
         guard on, active, !player.fast, ready || models.hasUsable, player.ownTrack == nil else { release(); return }
@@ -312,7 +313,7 @@ final class Subtitler: ObservableObject {
         do {
             let x = try await samples(item, p)
             guard !Task.isCancelled, self.item == item else { return false }
-            let (found, complete) = try await recognise(x, engine, hurry: engine.choice.rank <= ModelChoice.small.rank)
+            let (found, complete) = try await recognise(x, engine, hurry: engine.choice.rank <= ModelChoice.small.rank, lead: p.from - player.time)
             guard !Task.isCancelled, self.item == item else { return false }
             if engine.nonsense >= 3, await !engine.stillWorks() { models.putAside(engine); return false }
             var cues = found.map { Cue(start: $0.start + p.from, end: $0.end + p.from, text: $0.text) }
@@ -337,7 +338,7 @@ final class Subtitler: ObservableObject {
             done = track.done
             let took = Date().timeIntervalSince(began)
             Log.write(String(format: "piece %.1f-%.1f at %.1f with %@: %d lines in %.1f s, heat %d", p.from, p.to, player.time, engine.choice.name, cues.count, took, ProcessInfo.processInfo.thermalState.rawValue))
-            if Log.testing { cues.forEach { Log.write("  \($0.text)") } } // never for real videos
+            if Log.testing { cues.forEach { Log.write(String(format: "  [%.1f-%.1f] ", $0.start, $0.end) + $0.text) } } // never for real videos
             // The picture comes first: when frames are dropped, take breaks.
             if player.strained, track.next(player.time) - player.time > 8 { try? await Task.sleep(for: .seconds(min(took, 6))) }
             if pace.rest > 0, track.next(player.time) - player.time > 25 { try? await Task.sleep(for: .seconds(took * pace.rest)) }
@@ -349,7 +350,7 @@ final class Subtitler: ObservableObject {
         }
     }
 
-    private func recognise(_ x: [Float], _ e: Engine, hurry: Bool) async throws -> ([Cue], Bool) {
+    private func recognise(_ x: [Float], _ e: Engine, hurry: Bool, lead: Double) async throws -> ([Cue], Bool) {
         guard let (loud, music) = await Self.prepare(x) else { return ([], true) }
         var said = language == "auto" ? heard : language
         // A video with several sound tracks usually says which language each one is.
@@ -362,7 +363,20 @@ final class Subtitler: ObservableObject {
             if let best, best.value > 1.4 { heard = best.key; Log.write("language: \(best.key)") }
             said = best?.key ?? guess.code
         }
-        let (cues, complete) = try await e.transcribe(loud, language: said ?? "ja", translate: translate, hurry: hurry)
+        var (cues, complete) = try await e.transcribe(loud, language: said ?? "ja", translate: translate, hurry: hurry, music: music)
+        // Nothing came back for a stretch where there is something to hear. A second try with another beginning often finds the
+        // words, so there is one when the video is far enough behind.
+        let whole = voice(x[...])
+        var left = lead - e.cost * 1.5 - 4
+        for h in holes(cues, Double(x.count) / Double(rate)).prefix(2) where complete && left > e.cost {
+            let part = Array(x[Int(h.a * Double(rate)) ..< min(x.count, Int(h.b * Double(rate)))])
+            guard voice(part[...]) > whole * 0.5, cues.isEmpty || !isMusic(part), let (again, _) = await Self.prepare(part) else { continue }
+            let more = try await e.transcribe(again, language: said ?? "ja", translate: translate, hurry: hurry, music: music).cues
+            left -= e.cost
+            Log.write(String(format: "  listened again to %.0f s: %d lines", h.b - h.a, more.count))
+            cues += more.map { Cue(start: $0.start + h.a, end: min($0.end + h.a, h.b + 0.5), text: $0.text) }
+        }
+        cues.sort { $0.start < $1.start }
         return (cues.isEmpty && music ? [Cue(start: 0.2, end: 5, text: "♪")] : cues, complete)
     }
 
@@ -434,7 +448,8 @@ final class Subtitler: ObservableObject {
 
     // MARK: Remembering
 
-    private struct Saved: Codable { var rank: Int; var track: Track; var language: String? }
+    private struct Saved: Codable { var rank: Int; var track: Track; var language: String?; var version: Int? }
+    private static let version = 2 // the first ones kept some lines on the screen far too long
     private static let folder = URL.applicationSupportDirectory.appending(path: "subtitles")
     private var memory: URL? {
         guard let item, !item.fromBuffer else { return nil }
@@ -445,11 +460,12 @@ final class Subtitler: ObservableObject {
     private func remember() {
         guard let memory, !track.done.isEmpty else { return }
         try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        try? JSONEncoder().encode(Saved(rank: madeWith, track: track, language: heard)).write(to: memory, options: .atomic)
+        try? JSONEncoder().encode(Saved(rank: madeWith, track: track, language: heard, version: Self.version)).write(to: memory, options: .atomic)
     }
 
     private func recall() {
         guard let memory, let s = try? JSONDecoder().decode(Saved.self, from: Data(contentsOf: memory)) else { return }
+        if s.version != Self.version { return }
         if models.chosen.isHere && models.chosen.rank > s.rank { return } // a better model is here now: do it again
         track = s.track; madeWith = s.rank; heard = s.language
     }

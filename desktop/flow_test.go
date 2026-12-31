@@ -35,3 +35,21 @@ func TestFastTalk(t *testing.T) {
 		}
 	}
 }
+
+// A short sentence that got the time of a long pause has to go when it is over.
+func TestSettle(t *testing.T) {
+	pcm := make([]byte, 28*rate*2)
+	for i := 12 * rate; i < 14*rate; i++ { // somebody talks from 12 to 14 seconds
+		pcm[i*2+1] = byte(32 * (i % 2))
+	}
+	c := settle(Cue{0, 28, "It is cold."}, pcm, false)
+	if c.Start < 10 || c.Start > 12 || c.End < 13.9 || c.End > 16 {
+		t.Fatal(c)
+	}
+	if c := settle(Cue{3, 6, "It is cold."}, pcm, false); c.Start != 3 || c.End != 6 {
+		t.Fatal(c)
+	}
+	if h := holes([]Cue{{1, 3, "a"}, {12, 14, "b"}}, 28); len(h) != 2 || h[0] != (span{3, 12}) || h[1] != (span{14, 28}) {
+		t.Fatal(h)
+	}
+}

@@ -79,6 +79,33 @@ kill $TV $WEB $TS || true
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo wide.mp4; sleep 40; shot apple-file; cat "$DOCS/log.txt"
 # YouTube often refuses build machines, so this one is only for information.
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -link 'https://www.youtube.com/watch?v=jNQXAC9IVRw'; sleep 45; shot youtube; echo "== youtube"; cat "$DOCS/log.txt"
+# Picture and sound as two files, the way YouTube sends them, in the shape of an old programme.
+ffmpeg -loglevel error -y -i "$W/old.mp4" -an -c:v libx264 -g 120 -pix_fmt yuv420p -vf scale=480:360 -movflags +dash+global_sidx+frag_keyframe "$W/pic.mp4"
+ffmpeg -loglevel error -y -i "$W/old.mp4" -vn -c:a aac -movflags +dash+global_sidx -frag_duration 10000000 "$W/snd.mp4"
+cat > "$W/ranges.py" <<'PY'
+import http.server, os, re, sys
+class H(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+    def do_GET(self):
+        d = open(os.path.join(sys.argv[1], os.path.basename(self.path)), "rb").read(); m = re.match(r"bytes=(\d+)-(\d+)", self.headers.get("Range", "")); n = len(d)
+        a, b = (int(m[1]), min(int(m[2]), n - 1)) if m else (0, n - 1)
+        self.send_response(206 if m else 200); self.send_header("Content-Range", f"bytes {a}-{b}/{n}"); self.send_header("Content-Length", str(b - a + 1)); self.end_headers(); self.wfile.write(d[a:b + 1])
+http.server.ThreadingHTTPServer(("127.0.0.1", 8125), H).serve_forever()
+PY
+python3 "$W/ranges.py" "$W" & RANGES=$!
+for how in auto mpv; do
+  xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player $how -pair http://127.0.0.1:8125/pic.mp4 http://127.0.0.1:8125/snd.mp4; sleep 70; for i in 1 2; do shot "pair-$how-$i"; sleep 3; done; echo "== pair-$how"; cat "$DOCS/log.txt" | tee "$OUT/pair-$how.txt"
+  grep -qE "piece .*[1-9][0-9]* lines" "$OUT/pair-$how.txt" || { echo "No subtitles were made for pair-$how."; BAD=1; }
+done
+kill $RANGES || true
+grep -q "picture 480x360 arrives" "$OUT/pair-auto.txt" && ! grep -q "using mpv" "$OUT/pair-auto.txt" || { echo "Separate picture and sound did not play with Apple's player."; BAD=1; }
+python3 - "$OUT" <<'PY' || BAD=1
+import glob, re, sys
+bad = [(f, l) for f in glob.glob(sys.argv[1] + "/*.txt") for l in open(f) for m in [re.search(r"\[([\d.]+)-([\d.]+)\] \S", l)] if m and "raw:" not in l and float(m[2]) - float(m[1]) > 12.5]
+for b in bad: print("A line stays too long:", *b)
+sys.exit(bool(bad))
+PY
 crashes() { # what went wrong, if the app closed by itself
   sleep 6; for f in $(ls -t ~/Library/Logs/DiagnosticReports/Yume*.ips 2>/dev/null | head -1); do python3 - "$f" <<'PY'
 import json, sys
