@@ -229,6 +229,31 @@ var notSpeech = regexp.MustCompile(`^[\s.…♪♫♬]*$|^\s*([\[(（【][^\])�
 // Names of subtitle writers, learned from films the engine was trained with. Nobody says them.
 var credits = regexp.MustCompile(`(?i)^\W*(english |japanese )?(sub(s|bed|titles?|titled|titling)?|translat(ed|ions?|or)|transcri(bed|pts?|ption)|captions?|captioned|timed|timing)( (and|&) \w+)?( (created|made|provided))? ?(by\b|:).{1,50}$|amara\.org|\breleska\b|^\W*(字幕|翻訳)(制作|作成|翻訳)?(者)?\s*(by|[:：]).{1,30}$`)
 
+// unloop shortens what the engine writes when it is stuck: "I'm sorry, I'm sorry, I'm sorry, I'm sorry" becomes "I'm sorry".
+func unloop(s string) string {
+	words := strings.Fields(s)
+	bare := make([]string, len(words))
+	for i, w := range words {
+		bare[i] = strings.ToLower(strings.Trim(w, ",.!?…"))
+	}
+	for n := 1; n <= 12; n++ {
+		for i := 0; i+4*n <= len(words); i++ {
+			j := i + n
+			for j < len(words) && bare[j] == bare[j-n] {
+				j++
+			}
+			if (j-i)/n >= 4 {
+				rest := i + (j-i)/n*n
+				last := words[rest-1]
+				words = append(words[:i+n:i+n], words[rest:]...)
+				bare = append(bare[:i+n:i+n], bare[rest:]...)
+				words[i+n-1] = last
+			}
+		}
+	}
+	return strings.Trim(strings.Join(words, " "), ", ")
+}
+
 func cleanText(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	switch strings.ToLower(strings.Trim(s, " .!。！")) { // invented by the engine over music, never really said
@@ -245,5 +270,5 @@ func cleanText(s string) string {
 	if notSpeech.MatchString(s) || len([]rune(s)) < 90 && credits.MatchString(s) {
 		return ""
 	}
-	return s
+	return unloop(s)
 }

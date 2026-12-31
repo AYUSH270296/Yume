@@ -96,6 +96,26 @@ func split(_ c: Cue) -> [Cue] {
     return split(Cue(start: c.start, end: mid, text: a)) + split(Cue(start: mid, end: c.end, text: b))
 }
 
+/// Shortens what the engine writes when it is stuck: "I'm sorry, I'm sorry, I'm sorry, I'm sorry" becomes "I'm sorry".
+func unloop(_ s: String) -> String {
+    var words = s.split(separator: " ").map(String.init)
+    var bare = words.map { $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ",.!?…")) }
+    for n in 1 ... 12 {
+        var i = 0
+        while i + 4 * n <= words.count {
+            var j = i + n
+            while j < words.count, bare[j] == bare[j - n] { j += 1 }
+            if (j - i) / n >= 4 {
+                let rest = i + (j - i) / n * n, last = words[rest - 1]
+                words.removeSubrange(i + n ..< rest); bare.removeSubrange(i + n ..< rest)
+                words[i + n - 1] = last
+            }
+            i += 1
+        }
+    }
+    return words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ", "))
+}
+
 /// Removes engine marks, sound descriptions, and sentences Whisper invents over music.
 func cleanText(_ raw: String) -> String {
     var s = raw.replacingOccurrences(of: #"<\|[^|]*\|>"#, with: "", options: .regularExpression)
@@ -110,5 +130,5 @@ func cleanText(_ raw: String) -> String {
     if isSound(s) { return "" }
     if s.contains(where: { "♪♫♬".contains($0) }) { s = s.trimmingCharacters(in: CharacterSet(charactersIn: "♪♫♬* ")) }
     if isSound(s) || s.allSatisfy({ ".… ".contains($0) }) { return "" }
-    return s
+    return unloop(s)
 }

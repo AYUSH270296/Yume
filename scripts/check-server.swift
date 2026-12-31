@@ -9,7 +9,7 @@ enum Log { static func write(_ s: String) { print("LOG", s) } }
 setvbuf(stdout, nil, _IONBF, 0)
 // What the engine writes for songs: the notes go, the words stay.
 for (line, want) in ["♪ Beyond the snow ♪": "Beyond the snow", "*♪ On a good day ♪*": "On a good day", "♪♪ I set out": "I set out", "♪": "", "♪ ♪": "", "[Music]": "", "(applause)": "",
-                     "*music*": "", "...": "", "♪ [Music playing] ♪": "", "It is cold.": "It is cold.", "Translated by Releska": "", "(I miss you) so much": "(I miss you) so much"] where cleanText(line) != want {
+                     "*music*": "", "...": "", "♪ [Music playing] ♪": "", "It is cold.": "It is cold.", "I'm sorry, I'm sorry, I'm sorry, I'm sorry, I'm sorry,": "I'm sorry", "No, no, no!": "No, no, no!", "Translated by Releska": "", "(I miss you) so much": "(I miss you) so much"] where cleanText(line) != want {
     print("CLEAN", line, "became", cleanText(line)); exit(1)
 }
 print("CLEAN ok")

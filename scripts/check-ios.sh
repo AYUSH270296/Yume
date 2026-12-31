@@ -82,7 +82,7 @@ xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player au
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -link 'https://www.youtube.com/watch?v=jNQXAC9IVRw'; sleep 45; shot youtube; echo "== youtube"; cat "$DOCS/log.txt"
 # Picture and sound as two files, the way YouTube sends them, in the shape of an old programme.
 ffmpeg -loglevel error -y -i "$W/old.mp4" -an -c:v libx264 -g 120 -pix_fmt yuv420p -vf scale=480:360 -movflags +dash+global_sidx+frag_keyframe "$W/pic.mp4"
-ffmpeg -loglevel error -y -i "$W/old.mp4" -vn -c:a aac -movflags +dash+global_sidx -frag_duration 10000000 "$W/snd.mp4"
+ffmpeg -loglevel error -y -stream_loop 3 -i "$W/ja.aiff" -t 45 -vn -c:a aac -movflags +dash+global_sidx -frag_duration 10000000 "$W/snd.mp4"
 (cd "$W"; source "$ROOT/scripts/tube.sh")
 python3 "$ROOT/scripts/ranges.py" "$W" & RANGES=$!
 for how in auto mpv; do

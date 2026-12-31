@@ -97,3 +97,15 @@ func TestLyrics(t *testing.T) {
 		}
 	}
 }
+
+func TestUnloop(t *testing.T) {
+	for in, want := range map[string]string{
+		"I'm sorry, I'm sorry, I'm sorry, I'm sorry, I'm sorry,": "I'm sorry", "No, no, no!": "No, no, no!",
+		"Well, the sky is blue. The sky is blue. The sky is blue. The sky is blue. Goodbye.": "Well, the sky is blue. Goodbye.",
+		"It is very, very cold.": "It is very, very cold.", "ha ha ha ha ha ha": "ha", "": "",
+	} {
+		if got := cleanText(in); got != want {
+			t.Errorf("%q: %q, not %q", in, got, want)
+		}
+	}
+}
