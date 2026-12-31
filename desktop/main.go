@@ -137,9 +137,10 @@ type App struct {
 	network      bool
 	holding      bool
 	holdFrom     time.Time
-	flowing      bool    // the video has started and does not stop for subtitles again
-	flowShort    bool    // the next start follows a jump
-	flowPos      float64 // where the video was a moment ago
+	flowing      bool      // the video has started and does not stop for subtitles again
+	flowShort    bool      // the next start follows a jump
+	lookedAt     time.Time // when the shape of a live channel was last checked
+	flowPos      float64   // where the video was a moment ago
 	track        Track
 	current      piece
 	cancel       context.CancelFunc

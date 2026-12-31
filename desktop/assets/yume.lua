@@ -264,7 +264,10 @@ do
     local f = io.open(shapes_file, "r")
     if f then shapes = utils.parse_json(f:read("*a")) or {}; f:close() end
 end
+-- A television channel shows one programme after another, so its shape is never remembered.
+local function channel() return mp.get_property_bool("demuxer-via-network", false) and not mp.get_property("path", ""):find("youtu") end
 local function remember_shape(value)
+    if channel() then return end
     local n = 0
     for _ in pairs(shapes) do n = n + 1 end
     if n > 300 then shapes = {} end
@@ -337,13 +340,30 @@ local function start_trim()
     seen, seen_n, seen_last, tries = nil, 0, nil, 0
     trim_timer:stop()
     if not trim or mp.get_property_native("current-tracks/video/image") then return end
-    local known = shapes[mp.get_property("path", "")]
+    local known = not channel() and shapes[mp.get_property("path", "")]
     if known == "none" then return end
     if known then mp.set_property("file-local-options/video-crop", known) return end
     trim_timer:resume()
 end
 mp.register_event("file-loaded", start_trim)
 mp.register_event("end-file", function() trim_timer:stop() end)
+-- The borders of one whole frame of a channel, as the engine finds them now and then.
+mp.register_script_message("borders", function(...)
+    local l, r, t, b, w, h = unpack({ ... })
+    l, r, t, b, w, h = tonumber(l), tonumber(r), tonumber(t), tonumber(b), tonumber(w), tonumber(h)
+    if not h or not trim or trim_timer:is_enabled() then return end
+    local cw, ch, x0, y0 = mp.get_property("video-crop", ""):match("^(%d+)x(%d+)%+(%d+)%+(%d+)$")
+    if cw then
+        cw, ch, x0, y0 = tonumber(cw), tonumber(ch), tonumber(x0), tonumber(y0)
+        local x, y = w * 0.02, h * 0.02
+        if l < x0 - x or r < w - cw - x0 - x or t < y0 - y or b < h - ch - y0 - y then -- another programme, and part of it is cut off
+            mp.set_property("file-local-options/video-crop", "")
+            mp.add_timeout(1, start_trim)
+        end
+    elseif l + r > w * 0.04 or t + b > h * 0.04 then
+        start_trim()
+    end
+end)
 mp.register_script_message("trim", function(v)
     trim = v == "yes"
     shapes[mp.get_property("path", "")] = nil

@@ -154,6 +154,7 @@ func (a *App) audio(ctx context.Context, p piece) ([]byte, float64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	a.lookAtChannel(src)
 	// The copy starts at a video keyframe before p.from, but always ends at p.to.
 	if want := int((p.to-p.from)*rate) * 2; len(pcm) > want {
 		pcm = pcm[len(pcm)-want:]

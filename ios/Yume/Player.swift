@@ -318,7 +318,7 @@ final class Player: ObservableObject {
         }
     }
     /// Often at first, rarely later.
-    private nonisolated static func dueForBars(_ tick: Int) -> Bool { tick < 120 ? tick % 20 == 10 : tick % 600 == 10 }
+    private nonisolated static func dueForBars(_ tick: Int) -> Bool { tick < 120 ? tick % 20 == 10 : tick % 300 == 10 }
 
     private func failed(_ why: String, _ m: MPV) {
         guard mpv === m else { return }

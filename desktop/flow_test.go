@@ -1,6 +1,8 @@
 package main
 
 import (
+	"image"
+	"image/color"
 	"strings"
 	"testing"
 )
@@ -64,5 +66,21 @@ func TestInventedCredits(t *testing.T) {
 		if cleanText(s) != s {
 			t.Error("lost", s)
 		}
+	}
+}
+
+func TestBorders(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 1280, 720))
+	for y := 0; y < 720; y++ {
+		for x := 0; x < 1280; x++ {
+			c := color.RGBA{16, 16, 16, 255}
+			if x >= 160 && x < 1120 {
+				c = color.RGBA{200, 150, 100, 255}
+			}
+			img.SetRGBA(x, y, c)
+		}
+	}
+	if l, r, up, down, ok := borders(img); !ok || l != 160 || r != 160 || up != 0 || down != 0 {
+		t.Fatal(l, r, up, down, ok)
 	}
 }
