@@ -26,6 +26,8 @@ final class Home: ObservableObject {
 
     func play(_ item: Item) { player.open(item); subs.start(item); playing = player.item != nil; if !playing { problem = player.problem } }
     func close() { subs.stop(); player.close(); playing = false }
+    /// Starts the same thing again, for example with another player.
+    func again() { if let i = player.item { subs.stop(); player.open(i); subs.start(i) } }
 
     func open(file u: URL) {
         let allowed = u.startAccessingSecurityScopedResource()
@@ -81,6 +83,7 @@ struct RootView: View {
     /// Used by the automatic check on GitHub: plays a file from the app's folder and loads a small model.
     private func demo() async {
         let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-player"), a.count > i + 1 { UserDefaults.standard.set(a[i + 1], forKey: "player") }
         if a.contains("-light") { home.models.get(.light) }
         if a.contains("-small") { home.models.get(.small) }
         if a.contains("-best") { home.models.get(.best) }

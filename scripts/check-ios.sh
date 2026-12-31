@@ -38,8 +38,34 @@ xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Lat
 mkdir -p "$W/tv"; ffmpeg -loglevel error -y -i "$W/ja.aiff" -f lavfi -i "aevalsrc='0.10*(sin(2*PI*220*t)+sin(2*PI*277*t)+sin(2*PI*330*t))*(0.4+0.6*exp(-5*mod(t,0.5)))':d=20" -filter_complex "[0]apad=whole_dur=20[a];[a][1]amix=2:normalize=0" -ac 2 "$W/show.wav"
 (cd "$W/tv" && python3 -m http.server 8123 >/dev/null 2>&1) & WEB=$!
 (cd "$W/tv" && exec ffmpeg -loglevel error -re -stream_loop -1 -i ../show.wav -re -loop 1 -framerate 24 -i "$ROOT/desktop/assets/scene.jpg" -vf scale=1280:720 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 48 -c:a aac -f hls -hls_time 6 -hls_list_size 6 -hls_flags delete_segments live.m3u8) & TV=$!
-sleep 40; xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -link http://127.0.0.1:8123/live.m3u8; sleep 100; shot live; cat "$DOCS/log.txt" | tee "$OUT/live.txt"; kill $TV $WEB || true
-grep -qE "piece .*[1-9][0-9]* lines" "$OUT/live.txt" || { echo "No subtitles were made for live television."; BAD=1; }
+cat > "$W/ts.py" <<'PY'
+import http.server, subprocess, sys
+class H(http.server.BaseHTTPRequestHandler): # a raw TS channel, like many IPTV providers have
+    def log_message(self, *a): pass
+    def do_GET(self):
+        self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.end_headers()
+        f = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-re", "-stream_loop", "-1", "-i", sys.argv[1], "-c", "copy", "-f", "mpegts", "-"], stdout=subprocess.PIPE)
+        try:
+            while d := f.stdout.read(18800): self.wfile.write(d)
+        except OSError: pass
+        f.kill()
+http.server.ThreadingHTTPServer(("127.0.0.1", 8124), H).serve_forever()
+PY
+ffmpeg -loglevel error -y -loop 1 -framerate 24 -i "$ROOT/desktop/assets/scene.jpg" -i "$W/show.wav" -vf scale=1280:720 -t 20 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 48 -c:a aac "$W/show.mp4"
+python3 "$W/ts.py" "$W/show.mp4" & TS=$!
+sleep 40
+watch() { # name, player, address
+  xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player "$2" -link "$3"; sleep "$4"; shot "$1"; echo "== $1"; cat "$DOCS/log.txt" | tee "$OUT/$1.txt"
+  [ "$2" = fast ] || grep -qE "piece .*[1-9][0-9]* lines" "$OUT/$1.txt" || { echo "No subtitles were made for $1."; BAD=1; }
+}
+watch live-hls auto http://127.0.0.1:8123/live.m3u8 110
+watch live-ts auto http://127.0.0.1:8124/live.ts 110
+watch live-mpv mpv http://127.0.0.1:8123/live.m3u8 80
+watch live-fast fast http://127.0.0.1:8124/live.ts 25
+grep -q "open with Apple's player: live" "$OUT/live-hls.txt" && ! grep -q "using mpv" "$OUT/live-hls.txt" || { echo "HLS did not play with Apple's player."; BAD=1; }
+grep -q "open with Apple's player: live" "$OUT/live-ts.txt" && ! grep -q "using mpv" "$OUT/live-ts.txt" || { echo "TS did not play with Apple's player."; BAD=1; }
+kill $TV $WEB $TS || true
+xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo wide.mp4; sleep 40; shot apple-file; cat "$DOCS/log.txt"
 # The big model is meant for the Neural Engine, which the simulator does not have, so here it is very slow.
 xcrun simctl launch --terminate-running-process "$ID" $APP -best
 for i in $(seq 1 120); do grep -qE "large.*(works on|no sensible)" "$DOCS/log.txt" && break; sleep 5; done

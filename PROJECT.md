@@ -33,7 +33,9 @@ What that means in practice: much of the testing happens in simulated surroundin
 
 **iPhone: works in Apple's simulator**
 - [x] Plays files and writes English subtitles for Japanese speech
-- [ ] IPTV and YouTube, written but not tried
+- [x] Live television with subtitles, first seen working on a real iPhone
+- [x] A choice of players: Apple's for HLS, TS and MP4, mpv for the rest, and a low-latency mode
+- [ ] YouTube, written but not tried
 - [ ] Whisper on the Neural Engine. The default for iPhone 14 and newer is the full large model (947 MB); lighter ones can be chosen
 - [ ] Works in short bursts, then rests, and slows down when iOS reports that the phone is getting warm
 - [x] An unsigned IPA built here, for installing with AltStore, SideStore or Sideloadly

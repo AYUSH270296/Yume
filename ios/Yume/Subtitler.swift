@@ -203,9 +203,10 @@ final class Subtitler: ObservableObject {
     /// Keeps the picture from overtaking the subtitles, the way a player waits for a slow connection.
     private func gate(_ t: Double) {
         let ready = models.main != nil || models.quick != nil
-        guard on, wait, patience, active, ready, player.duration > 0 || item?.fromBuffer == true, !player.audioTracks.isEmpty else { release(); return }
+        guard on, wait, patience, active, ready, !player.fast, player.duration > 0 || player.live, !player.audioTracks.isEmpty else { release(); return }
+        if player.relay != nil { bufferEnd = player.liveEnd; bufferComplete = false }
         let lead = track.next(t) - t
-        let finished = item?.fromBuffer == true ? bufferComplete && track.next(t) >= bufferEnd - 0.6 : track.next(t) >= player.duration - 0.5
+        let finished = player.live ? bufferComplete && track.next(t) >= bufferEnd - 0.6 : track.next(t) >= player.duration - 0.5
         let cost = min(models.main?.cost ?? 99, models.quick?.cost ?? 99)
         if !holding {
             if lead < 0.4 && !finished && player.wantsToPlay && !player.ended { holding = true; holds += 1; heldSince = Date(); player.hold(true); note = "Listening ahead…" }
@@ -214,7 +215,7 @@ final class Subtitler: ObservableObject {
         // Like any player on a slow connection: every pause builds up a larger reserve, so that the next one comes later or never.
         let extra = Double(holds - 1) * 8
         var enough = lead >= min(cost * 1.25 + 1.5 + extra, 40)
-        if item?.fromBuffer == true && !bufferComplete { enough = lead >= 2 && bufferEnd - t >= min(10 + cost * 1.5 + extra, 45) }
+        if player.live && !bufferComplete { enough = lead >= 2 && bufferEnd - t >= min(10 + cost * 1.5 + extra, 45) }
         if enough || finished { release() } else if holds > 4 || Date().timeIntervalSince(heldSince) > 40 {
             patience = false
             release()
@@ -236,7 +237,7 @@ final class Subtitler: ObservableObject {
 
     /// Does one piece of work. Returns false when there is nothing to do right now.
     private func step(_ item: Item) async -> Bool {
-        guard on, active, player.item == item, player.ownTrack == nil, !player.audioTracks.isEmpty else { return false }
+        guard on, active, player.item == item, !player.fast, player.ownTrack == nil, !player.audioTracks.isEmpty else { return false }
         if !ownChecked {
             ownChecked = true
             let lang = translate ? "en" : language
@@ -258,7 +259,7 @@ final class Subtitler: ObservableObject {
         // The small model is for moments when the viewer is waiting, and for a phone that needs to cool down.
         let main = models.main, quick = models.quick
         // It also takes over when the large one could not keep up with the video.
-        let slow = (main?.cost ?? 0) > (item.fromBuffer ? 9 : 16)
+        let slow = (main?.cost ?? 0) > (player.live ? 9 : 16)
         let urgent = lead < (main?.cost ?? 0) * 1.3 + 2 || slow
         guard let engine = (urgent || pace.lightOnly) ? quick ?? main : main ?? quick else { return false }
         let began = Date()
@@ -320,15 +321,20 @@ final class Subtitler: ObservableObject {
     }
 
     private func plan(_ item: Item, _ t: Double, _ lead: Double, _ pace: Pace) async throws -> Piece? {
-        if item.fromBuffer {
+        if player.live {
+            if let relay = player.relay {
+                let s = await relay.span
+                bufferEnd = s.to; bufferComplete = false
+                let from = max(s.from, track.next(max(s.from, t))), to = min(from + 28, s.to)
+                return to - from >= least(from - t) ? Piece(from: from, to: to, live: true) : nil
+            }
             let state = try await player.ask { $0.json("demuxer-cache-state") as? [String: Any] ?? [:] }
             bufferComplete = state["eof-cached"] as? Bool ?? false
             for r in state["seekable-ranges"] as? [[String: Any]] ?? [] {
                 guard let a = r["start"] as? Double, let b = r["end"] as? Double, t >= a - 1, t <= b + 1 else { continue }
                 bufferEnd = b
                 let from = max(a, track.next(max(a, t))), to = min(from + 28, b), last = bufferComplete && to >= b
-                let least = track.done.isEmpty ? 5.0 : from - t > (models.main?.cost ?? 3) * 1.3 + 3 ? 20 : 8 // longer pieces give better subtitles
-                if to - from >= least || (last && to - from > 0.5) { return Piece(from: from, to: to, last: last, live: true) }
+                if to - from >= least(from - t) || (last && to - from > 0.5) { return Piece(from: from, to: to, last: last, live: true) }
             }
             return nil
         }
@@ -344,11 +350,15 @@ final class Subtitler: ObservableObject {
         return p
     }
 
+    /// How much new sound a live piece needs. Longer pieces give better subtitles, when there is time.
+    private func least(_ lead: Double) -> Double { track.done.isEmpty ? 5 : lead > (models.main?.cost ?? 3) * 1.3 + 3 ? 20 : 8 }
+
     private func samples(_ item: Item, _ p: Piece) async throws -> [Float] {
         let aid = player.audioTracks.first(where: \.selected)?.id ?? 1
         if !p.live {
             return try await sound.listen(item.audio ?? item.url, aid: item.audio == nil ? aid : 1, from: p.from, to: p.to, end: player.duration, soon: p.soon)
         }
+        if let relay = player.relay { return try await relay.samples(p.from, p.to) }
         let file = FileManager.default.temporaryDirectory.appending(path: "live-\(UUID().uuidString).mkv")
         defer { try? FileManager.default.removeItem(at: file) }
         try await player.ask { if $0.command(["dump-cache", "\(p.from)", "\(p.to)", file.path], wait: true) < 0 { throw Failure("The buffer could not be copied.") } }

@@ -59,7 +59,7 @@ struct PlayerView: View {
             guard end, visitors else { return }
             if period { scene = .end } else { guest = .hostess(2) }
         }
-        .sheet(isPresented: $menu) { OptionsView(player: player, subs: subs, models: models, room: $room, visitors: $visitors, size: $size).presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $menu) { OptionsView(home: home, player: player, subs: subs, models: models, room: $room, visitors: $visitors, size: $size).presentationDetents([.medium, .large]) }
     }
 
     private func leave(_ s: TheatreView.Scene) {
@@ -168,6 +168,8 @@ struct PlayerView: View {
 }
 
 struct OptionsView: View {
+    let home: Home
+    @AppStorage("player") private var choice = PlayerChoice.auto
     @ObservedObject var player: Player
     @ObservedObject var subs: Subtitler
     @ObservedObject var models: Models
@@ -201,6 +203,11 @@ struct OptionsView: View {
                 }
                 if player.audioTracks.count > 1 { Section("Sound") { ForEach(player.audioTracks) { t in row(t.name, t.selected) { player.choose(t) } } } }
                 Section {
+                    Picker("Player", selection: $choice) { ForEach(PlayerChoice.allCases, id: \.self) { Text($0.name).tag($0) } }
+                } header: { Text("Playback") } footer: {
+                    Text("Playing with \(player.usesApple ? "Apple's player" : player.fast ? "mpv, low latency" : "mpv"). Automatic takes Apple's player for HLS and TS channels and MP4 files, which keeps the phone coolest, and mpv for the rest. Low latency is closest to live, but leaves no time for AI subtitles.")
+                }
+                Section {
                     Picker("Effort", selection: $subs.power) { ForEach(Power.allCases, id: \.self) { Text($0.name).tag($0) } }
                     Toggle("Old television for 4:3 shows", isOn: $room)
                     Toggle("Theatre, greetings and cheeky visitor", isOn: $visitors)
@@ -208,6 +215,7 @@ struct OptionsView: View {
             }
             .navigationTitle(player.item?.title ?? "").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
+            .onChange(of: choice) { home.again(); dismiss() }
             .sheet(isPresented: $choose) { ModelsView(models: models) }
         }
     }

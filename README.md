@@ -62,7 +62,7 @@ Family visiting? Both the cheeky visitor and the little greetings can be switche
 | **Windows 10/11** (64-bit) | Earlier versions were used on one laptop with Intel Iris Xe graphics. The newest version has only been checked in Wine. NVIDIA and AMD cards have not been tried. |
 | **Mac, Intel** (macOS 15 or newer) | First tried on one computer: it starts, plays and shows the television room. Subtitles run on the processor only, so expect them to be slower than on Windows. |
 | **Mac, Apple silicon** (macOS 15 or newer) | New build, not tried yet. |
-| **iPhone** (iOS 18 or newer) | Early version. It plays and writes subtitles in Apple's simulator. Never run on a real iPhone yet, so its speed and warmth are unknown. |
+| **iPhone** (iOS 18 or newer) | Early version. Tried on one iPhone: it plays live television and writes correct English lines, but the first version paused too often. How warm the phone gets is not known yet. |
 
 If you try one of the untested ones, please open an issue and say how it went, also when it works.
 

@@ -21,6 +21,13 @@ struct Item: Identifiable, Equatable {
 
 struct AudioTrack: Identifiable, Equatable { let id: Int; let name, lang: String; let selected: Bool; let picture: Bool }
 
+/// Which player to use. Apple's stays coolest, mpv plays nearly everything.
+enum PlayerChoice: String, CaseIterable {
+    case auto, apple, mpv, fast
+    var name: String { ["auto": "Automatic", "apple": "Apple", "mpv": "mpv", "fast": "Low latency"][rawValue]! }
+    static var now: PlayerChoice { PlayerChoice(rawValue: UserDefaults.standard.string(forKey: "player") ?? "") ?? .auto }
+}
+
 @MainActor
 final class Player: ObservableObject {
     @Published private(set) var item: Item?
@@ -33,7 +40,16 @@ final class Player: ObservableObject {
     @Published private(set) var problem: String?
     @Published var fill = false // cut off the edges to fill the screen
 
-    @Published private(set) var layer = VideoLayer()
+    @Published private(set) var layer: CALayer = VideoLayer()
+    @Published private(set) var usesApple = false
+    @Published private(set) var fast = false // closest to live, too fast for subtitles
+    private var apple: AVPlayer?
+    private(set) var relay: Relay?
+    private(set) var liveEnd = 0.0, liveStart = 0.0
+    private var beat: Task<Void, Never>?
+    private var direct = false
+    /// True when the sound has to come from a live buffer, rather than from the video itself.
+    var live: Bool { item?.fromBuffer == true && !direct }
     @Published private(set) var subtitleTracks: [AudioTrack] = []
     @Published private(set) var ownText = "" // subtitles that came with the video
     private(set) var ownTrack: Int?
@@ -50,11 +66,104 @@ final class Player: ObservableObject {
     func open(_ new: Item) {
         close()
         problem = nil; time = 0; duration = 0; aspect = 0; buffering = true; wantsToPlay = true; holding = false; ended = false; covered = false; audioTracks = []; subtitleTracks = []; ownText = ""; ownTrack = nil; fill = false
-        let layer = VideoLayer() // a new one each time, the old player may still be drawing on its own
-        self.layer = layer
+        usesApple = false; fast = false; direct = false; liveEnd = 0; liveStart = 0
         if let u = new.scoped { _ = u.startAccessingSecurityScopedResource() }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
+        item = new
+        UIApplication.shared.isIdleTimerDisabled = true
+        let choice = PlayerChoice.now, kind = (new.url.components(separatedBy: "?")[0] as NSString).pathExtension.lowercased()
+        let simple = new.audio == nil && ["mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav"].contains(kind)
+        if choice == .auto || choice == .apple, simple || new.fromBuffer { openApple(new, simple: simple) } else { openMPV(new, fast: choice == .fast && new.fromBuffer) }
+    }
+
+    // MARK: Apple's player
+
+    private func openApple(_ new: Item, simple: Bool) {
+        usesApple = true
+        direct = simple
+        beat = Task { [weak self] in
+            var relay: Relay?
+            do {
+                var url = new.isLocal ? URL(fileURLWithPath: new.url.replacingOccurrences(of: "file://", with: "")) : URL(string: new.url)
+                if !simple {
+                    let r = try Relay(new.url, headers: new.headers)
+                    relay = r
+                    url = try await r.start(behind: UserDefaults.standard.object(forKey: "subs.on") as? Bool == false ? 6 : 24)
+                }
+                guard let url, let self, !Task.isCancelled, self.item == new else { await relay?.stop(); return }
+                self.relay = relay
+                try await self.run(new, url)
+            } catch {
+                guard let self, !Task.isCancelled, self.item == new else { await relay?.stop(); return }
+                Log.write("Apple's player cannot play this (\(error.localizedDescription)), using mpv")
+                await relay?.stop() // one connection at a time
+                self.relay = nil; self.apple?.replaceCurrentItem(with: nil); self.apple = nil
+                self.usesApple = false; self.direct = false; self.time = 0; self.audioTracks = []; self.beat = nil
+                self.openMPV(new, fast: false)
+            }
+        }
+    }
+
+    private func run(_ new: Item, _ url: URL) async throws {
+        let asset = AVURLAsset(url: url, options: new.headers.isEmpty || relay != nil ? nil : ["AVURLAssetHTTPHeaderFieldsKey": new.headers])
+        let media = AVPlayerItem(asset: asset)
+        media.preferredForwardBufferDuration = relay == nil ? 0 : 6 // the relay already keeps everything
+        media.automaticallyPreservesTimeOffsetFromLive = false
+        let p = AVPlayer(playerItem: media)
+        p.automaticallyWaitsToMinimizeStalling = true
+        p.preventsDisplaySleepDuringVideoPlayback = false
+        apple = p
+        let l = AVPlayerLayer(player: p)
+        l.videoGravity = .resize // the app gives it the right shape
+        layer = l
+        Log.write("open with Apple's player: \(relay == nil ? "file" : "live")")
+        let saved = UserDefaults.standard.double(forKey: "at.\(new.key)")
+        if saved > 20 && relay == nil { await p.seek(to: CMTime(seconds: saved - 3, preferredTimescale: 600)) }
+        apply()
+        var idle = 0, tick = 0
+        while !Task.isCancelled {
+            try await Task.sleep(for: .milliseconds(100))
+            tick += 1
+            if media.status == .failed { throw media.error ?? Failure("unknown reason") }
+            if let relay {
+                if tick % 5 == 0 {
+                    let s = await relay.span
+                    (liveStart, liveEnd) = (s.from, s.to)
+                    if duration != s.to { duration = s.to }
+                    if let why = await relay.problem { throw Failure(why) }
+                }
+                if let d = media.currentDate() { time = d.timeIntervalSince(Relay.zero) }
+            } else {
+                time = p.currentTime().seconds.isFinite ? p.currentTime().seconds : 0
+                let d = media.duration.seconds
+                if d.isFinite, d != duration { duration = d }
+                let end = d.isFinite && d > 0 && time >= d - 0.15
+                if end != ended { ended = end }
+            }
+            let s = media.presentationSize
+            if s.height > 0, abs(aspect - s.width / s.height) > 0.01 { aspect = s.width / s.height }
+            let waits = p.timeControlStatus == .waitingToPlayAtSpecifiedRate || media.status != .readyToPlay
+            if waits != buffering { buffering = waits }
+            if media.status == .readyToPlay, audioTracks.isEmpty || tick % 50 == 0 {
+                let group = try? await asset.loadMediaSelectionGroup(for: .audible)
+                let on = group.flatMap { media.currentMediaSelection.selectedMediaOption(in: $0) }
+                let list = (group?.options ?? []).enumerated().map { AudioTrack(id: $0 + 1, name: $1.displayName, lang: $1.extendedLanguageTag ?? "", selected: $1 == on, picture: false) }
+                let all = list.isEmpty ? [AudioTrack(id: 1, name: "Sound", lang: "", selected: true, picture: false)] : list
+                if all != audioTracks { audioTracks = all }
+            }
+            // Something it cannot decode often shows as endless waiting, not as an error.
+            idle = waits && wantsToPlay && !holding && !covered && !background ? idle + 1 : 0
+            if idle > (time > 0 && aspect > 0 ? 400 : 200) { throw Failure("it does not start") }
+        }
+    }
+
+    // MARK: mpv
+
+    private func openMPV(_ new: Item, fast quickly: Bool) {
+        fast = quickly
+        let layer = VideoLayer() // a new one each time, the old player may still be drawing on its own
+        self.layer = layer
         let size = max(UIScreen.main.nativeBounds.width, UIScreen.main.nativeBounds.height)
         // The player never learns about a new size, for example when the phone turns. So it always fills one canvas,
         // and the display stretches that to the right shape and size, which costs next to nothing.
@@ -68,14 +177,14 @@ final class Player: ObservableObject {
                        ("keepaspect", "no"), ("osd-level", "0"), ("sid", "no"), ("sub-auto", "no"), ("idle", "yes"), ("keep-open", "yes"),
                        ("user-agent", new.headers["User-Agent"] ?? agent), ("cache", "yes"), ("demuxer-max-bytes", "96MiB"), ("demuxer-max-back-bytes", "48MiB"),
                        ("demuxer-readahead-secs", "60"), ("network-timeout", "30"), ("vd-lavc-dr", "yes"), ("audio-channels", "stereo")]
+        if quickly { options += [("profile", "low-latency"), ("cache", "no"), ("demuxer-readahead-secs", "0.5"), ("audio-buffer", "0.15")] }
         if let r = new.headers["Referer"] { options.append(("referrer", r)) }
         let saved = UserDefaults.standard.double(forKey: "at.\(new.key)")
         if saved > 20 && !new.fromBuffer { options.append(("start", "\(saved - 3)")) }
         guard let m = MPV(options, wid: UnsafeRawPointer(Unmanaged.passUnretained(layer).toOpaque())) else { problem = "The player did not start."; return }
         mpv = m
-        item = new
-        UIApplication.shared.isIdleTimerDisabled = true
         Log.write("open \(new.isLocal ? "file" : new.isYouTube ? "YouTube" : "stream"), screen \(Int(size))")
+        apply()
         m.command(["loadfile", new.url], wait: false)
         var added = false, tick = 0
         let t = DispatchSource.makeTimerSource(queue: queue)
@@ -128,18 +237,27 @@ final class Player: ObservableObject {
     }
 
     func close() {
-        guard let m = mpv, let old = item else { return }
-        if duration > 60 { UserDefaults.standard.set(ended || time > duration - 30 ? 0 : time, forKey: "at.\(old.key)") }
+        guard let old = item else { return }
+        if duration > 60, !old.fromBuffer || direct { UserDefaults.standard.set(ended || time > duration - 30 ? 0 : time, forKey: "at.\(old.key)") }
+        beat?.cancel(); beat = nil
+        apple?.pause(); apple?.replaceCurrentItem(with: nil); apple = nil
+        if let relay { Task { await relay.stop() } }
+        relay = nil
         ticker?.cancel(); ticker = nil
-        mpv = nil; item = nil
-        let drawing = layer
-        queue.async { m.close(); _ = drawing; DispatchQueue.main.async { old.scoped?.stopAccessingSecurityScopedResource() } }
+        item = nil
+        if let m = mpv {
+            mpv = nil
+            let drawing = layer
+            queue.async { m.close(); _ = drawing; DispatchQueue.main.async { old.scoped?.stopAccessingSecurityScopedResource() } }
+        } else { old.scoped?.stopAccessingSecurityScopedResource() }
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
     private func send(_ args: String...) { mpv?.command(args, wait: false) }
     private func apply() {
-        send("set", "pause", wantsToPlay && !holding && !covered && !background ? "no" : "yes")
+        let go = wantsToPlay && !holding && !covered && !background
+        if let apple { if go { apple.play() } else { apple.pause() } }
+        send("set", "pause", go ? "no" : "yes")
         UIApplication.shared.isIdleTimerDisabled = wantsToPlay && item != nil
     }
 
@@ -149,9 +267,21 @@ final class Player: ObservableObject {
     }
     /// Pauses until the subtitles are ready, without changing what the viewer asked for.
     func hold(_ on: Bool) { if on != holding { holding = on; apply() } }
-    func seek(_ t: Double) { let t = max(0, duration > 0 ? min(t, duration - 0.5) : t); time = t; ended = false; send("seek", "\(t)", "absolute+exact") }
+    func seek(_ t: Double) {
+        var t = max(0, duration > 0 ? min(t, duration - 0.5) : t)
+        if relay != nil { t = min(max(t, liveStart + 1), max(liveEnd - 3, liveStart + 1)) }
+        time = t; ended = false
+        if let media = apple?.currentItem {
+            if relay != nil { media.seek(to: Relay.zero + t, completionHandler: nil) } else { apple?.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
+        }
+        send("seek", "\(t)", "absolute+exact")
+    }
     func skip(_ by: Double) { seek(time + by) }
-    func choose(_ t: AudioTrack) { send("set", "aid", "\(t.id)") }
+    func choose(_ t: AudioTrack) {
+        send("set", "aid", "\(t.id)")
+        guard let media = apple?.currentItem else { return }
+        Task { if let g = try? await media.asset.loadMediaSelectionGroup(for: .audible), g.options.indices.contains(t.id - 1) { media.select(g.options[t.id - 1], in: g) } }
+    }
 
     /// Shows subtitles that came with the video, or nil for Yume's own.
     func useOwn(_ t: AudioTrack?) {
@@ -168,7 +298,7 @@ final class Player: ObservableObject {
 
     /// iOS takes the screen away in the background, so the picture stops there.
     func scene(active: Bool) {
-        guard mpv != nil, background == active else { return }
+        guard item != nil, background == active else { return }
         background = !active
         send("set", "vid", active ? "auto" : "no")
         if !active { wantsToPlay = false }
@@ -191,12 +321,14 @@ final class VideoLayer: CAMetalLayer {
 }
 
 struct VideoView: UIViewRepresentable {
-    let layer: VideoLayer
+    let layer: CALayer
     final class Host: UIView {
         override func layoutSubviews() {
             super.layoutSubviews()
             CATransaction.begin(); CATransaction.setDisableActions(true)
-            for l in layer.sublayers ?? [] where l.bounds.width > 0 {
+            for l in layer.sublayers ?? [] {
+                if l is AVPlayerLayer { l.frame = bounds; continue }
+                guard l.bounds.width > 0 else { continue }
                 l.position = CGPoint(x: bounds.midX, y: bounds.midY)
                 l.setAffineTransform(CGAffineTransform(scaleX: bounds.width / l.bounds.width, y: bounds.height / l.bounds.height))
             }

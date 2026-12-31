@@ -109,8 +109,8 @@ final class Engine: @unchecked Sendable {
 
     /// Listens to a short known recording. Returns the seconds it took, or nil if the answer was wrong.
     private static func test(_ k: WhisperKit) async -> Double? {
-        guard let u = Bundle.main.url(forResource: "check", withExtension: "wav"), let d = try? Data(contentsOf: u), d.count > 44 else { return nil }
-        let x = d.dropFirst(44).withUnsafeBytes { raw in stride(from: 0, to: raw.count - 1, by: 2).map { Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $0, as: Int16.self))) / 32768 } }
+        guard let u = Bundle.main.url(forResource: "check", withExtension: "wav"), let d = try? Data(contentsOf: u), let mark = d.range(of: Data("data".utf8)), d.count > mark.upperBound + 4 else { return nil }
+        let x = d[(mark.upperBound + 4)...].withUnsafeBytes { raw in stride(from: 0, to: raw.count - 1, by: 2).map { Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $0, as: Int16.self))) / 32768 } }
         var took = 0.0
         for _ in 0 ..< 2 { // the first round includes warming up
             let began = Date()
