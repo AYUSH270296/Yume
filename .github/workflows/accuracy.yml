@@ -1,0 +1,53 @@
+name: Accuracy test
+on:
+  workflow_dispatch:
+  push: { branches: [main], paths: ["accuracy/**", ".github/workflows/accuracy.yml"] }
+permissions: { contents: read }
+jobs:
+  listen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { model: ggml-small-q8_0.bin, task: translate }
+          - { model: ggml-medium-q5_0.bin, task: translate }
+          - { model: ggml-large-v2-q5_0.bin, task: translate }
+          - { model: ggml-large-v3-q5_0.bin, task: translate }
+          - { model: ggml-small-q8_0.bin, task: transcribe }
+          - { model: ggml-medium-q5_0.bin, task: transcribe }
+          - { model: ggml-large-v3-turbo-q5_0.bin, task: transcribe }
+          - { model: ggml-large-v3-q5_0.bin, task: transcribe }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg cmake python3-numpy python3-soundfile
+          source scripts/versions.sh && mkdir -p work && git clone -q --depth 1 -b "$WHISPER" https://github.com/ggml-org/whisper.cpp work/whisper.cpp
+          cmake -S work/whisper.cpp -B work/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF >/dev/null
+          cmake --build work/whisper.cpp/build -j4 --target whisper-cli >/dev/null
+      - run: python3 accuracy/listen.py ${{ matrix.model }} ${{ matrix.task }} ${{ matrix.model }}-${{ matrix.task }}.json
+      - uses: actions/upload-artifact@v4
+        with: { name: "heard-${{ matrix.model }}-${{ matrix.task }}", path: "*.json" }
+  score:
+    needs: listen
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/download-artifact@v4
+        with: { pattern: heard-*, path: heard, merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q unbabel-comet sacrebleu "setuptools<81"
+          mkdir -p work/llama && gh release list -R ggml-org/llama.cpp -L 1 && gh release download -R ggml-org/llama.cpp -p '*bin-ubuntu-x64.*' -D work/llama
+          cd work/llama && for f in *.zip *.tar.gz; do [ -f "$f" ] && { case $f in *.zip) unzip -qo "$f";; *) tar xzf "$f";; esac; }; done; true
+      - run: |
+          export LLAMA_SERVER=$(find "$PWD/work/llama" -name llama-server -type f | head -1); echo "$LLAMA_SERVER"
+          export LD_LIBRARY_PATH=$(dirname "$LLAMA_SERVER")
+          python accuracy/score.py heard/*.json
+      - uses: actions/upload-artifact@v4
+        with: { name: accuracy-results, path: results.md }

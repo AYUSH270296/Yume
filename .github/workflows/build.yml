@@ -1,9 +1,10 @@
 name: Build Yume
 on:
-  push: { branches: [main] }
+  push: { branches: [main], paths-ignore: ['**.md', 'accuracy/**', 'docs/**', '.github/workflows/accuracy.yml'] }
   pull_request:
   workflow_dispatch:
 permissions: { contents: read }
+concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   windows:
     name: Windows installer
