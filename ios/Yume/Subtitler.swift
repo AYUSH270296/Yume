@@ -31,6 +31,16 @@ final class Models: ObservableObject {
     private(set) var main: Engine?
     private(set) var quick: Engine?   // a small model for starts and jumps, while the big one works ahead
     private var busy = false
+    private var broken: Set<String> = [] // models that failed their test since Yume was opened
+    var hasUsable: Bool { !here.subtracting(broken).isEmpty }
+    /// A model that passed its test but now returns nothing is put aside.
+    func putAside(_ e: Engine) {
+        broken.insert(e.choice.id)
+        if main === e { main = nil }
+        if quick === e { quick = nil }
+        problem = "The \(e.choice.name) model stopped giving answers, so Yume uses another one."
+        Task { await e.close(); await load() }
+    }
     var chosen: ModelChoice { ModelChoice.find(chosenID) ?? .recommended }
     var hasAny: Bool { !here.isEmpty }
 
@@ -75,20 +85,25 @@ final class Models: ObservableObject {
         defer { busy = false; loading = nil }
         let small = ModelChoice.small
         while true {
-            let want = chosen.isHere ? chosen : ModelChoice.all.filter(\.isHere).max { $0.rank < $1.rank }
+            let usable = ModelChoice.all.filter { $0.isHere && !broken.contains($0.id) }
+            let want = usable.first { $0 == chosen } ?? usable.max { $0.rank < $1.rank }
             guard let want else { return }
             do {
-                if want.rank > small.rank, small.isHere, quick == nil, main?.choice != small { loading = small.name; quick = try await Engine(small) }
+                if want.rank > small.rank, usable.contains(small), quick == nil, main?.choice != small {
+                    loading = small.name
+                    do { quick = try await Engine(small) } catch { broken.insert(small.id); Log.write("model: \(error.localizedDescription)") }
+                }
                 if main?.choice == want { return }
+                if main == nil, let q = quick, q.choice == want { main = q; quick = nil; return }
                 let old = main
                 if old?.choice == small { quick = old; main = nil } else if let old { main = nil; await old.close() }
                 loading = want.name
                 main = try await Engine(want)
                 if want.rank <= small.rank, let q = quick { quick = nil; await q.close() }
             } catch {
-                Log.write("model: \(error)")
-                problem = "The \(want.name) model could not be started. Choosing a lighter one may help."
-                return
+                Log.write("model: \(error.localizedDescription)")
+                problem = "\(error.localizedDescription) Yume uses another one if there is one."
+                broken.insert(want.id) // and try the next best
             }
         }
     }
@@ -120,6 +135,8 @@ final class Subtitler: ObservableObject {
     private var watch: Set<AnyCancellable> = []
     private let sound = Sound()
     private var heard: String?          // the language recognised in this video
+    private var votes: [String: Double] = [:]
+    private var holds = 0               // how often this video had to wait
     private var holding = false, heldSince = Date(), patience = true
     private var working = false         // in a burst, rather than resting
     private var bufferEnd = 0.0, bufferComplete = false
@@ -143,7 +160,7 @@ final class Subtitler: ObservableObject {
     func start(_ item: Item) {
         stop()
         self.item = item
-        patience = true; heard = nil; working = false; bufferEnd = 0; bufferComplete = false; ownChecked = false
+        patience = true; heard = nil; votes = [:]; holds = 0; working = false; bufferEnd = 0; bufferComplete = false; ownChecked = false
         track = Track(); madeWith = 0
         recall()
         done = track.done
@@ -191,15 +208,17 @@ final class Subtitler: ObservableObject {
         let finished = item?.fromBuffer == true ? bufferComplete && track.next(t) >= bufferEnd - 0.6 : track.next(t) >= player.duration - 0.5
         let cost = min(models.main?.cost ?? 99, models.quick?.cost ?? 99)
         if !holding {
-            if lead < 0.4 && !finished && player.wantsToPlay && !player.ended { holding = true; heldSince = Date(); player.hold(true); note = "Listening ahead…" }
+            if lead < 0.4 && !finished && player.wantsToPlay && !player.ended { holding = true; holds += 1; heldSince = Date(); player.hold(true); note = "Listening ahead…" }
             return
         }
-        var enough = lead >= min(cost * 1.25 + 1.5, 25)
-        if item?.fromBuffer == true && !bufferComplete { enough = lead >= 2 && bufferEnd - t >= 8 + cost * 0.9 + 2 }
-        if enough || finished { release() } else if Date().timeIntervalSince(heldSince) > 75 {
+        // Like any player on a slow connection: every pause builds up a larger reserve, so that the next one comes later or never.
+        let extra = Double(holds - 1) * 8
+        var enough = lead >= min(cost * 1.25 + 1.5 + extra, 40)
+        if item?.fromBuffer == true && !bufferComplete { enough = lead >= 2 && bufferEnd - t >= min(10 + cost * 1.5 + extra, 45) }
+        if enough || finished { release() } else if holds > 4 || Date().timeIntervalSince(heldSince) > 40 {
             patience = false
             release()
-            note = "Subtitles are taking too long, so the video goes on without waiting."
+            note = "This phone needs more time for the subtitles, so the video goes on without waiting."
             Task { try? await Task.sleep(for: .seconds(6)); note = nil }
         }
     }
@@ -229,7 +248,7 @@ final class Subtitler: ObservableObject {
             }
         }
         guard models.main != nil || models.quick != nil else {
-            if models.hasAny, models.loading == nil { await models.load() }
+            if models.hasUsable, models.loading == nil { await models.load() }
             return false
         }
         upgrade()
@@ -238,19 +257,26 @@ final class Subtitler: ObservableObject {
         guard let p = try? await plan(item, t, lead, pace) else { return false }
         // The small model is for moments when the viewer is waiting, and for a phone that needs to cool down.
         let main = models.main, quick = models.quick
-        let urgent = lead < (main?.cost ?? 0) * 1.3 + 2
+        // It also takes over when the large one could not keep up with the video.
+        let slow = (main?.cost ?? 0) > (item.fromBuffer ? 9 : 16)
+        let urgent = lead < (main?.cost ?? 0) * 1.3 + 2 || slow
         guard let engine = (urgent || pace.lightOnly) ? quick ?? main : main ?? quick else { return false }
         let began = Date()
         do {
             let x = try await samples(item, p)
-            let translate = translate, said = language == "auto" ? heard : language
-            let r = try await Self.recognise(x, engine, said, translate)
             guard !Task.isCancelled, self.item == item else { return false }
-            if heard == nil, !r.cues.isEmpty { heard = r.language }
-            var cues = r.cues.map { Cue(start: $0.start + p.from, end: $0.end + p.from, text: $0.text) }
+            let found = try await recognise(x, engine, hurry: engine.choice.rank <= ModelChoice.small.rank)
+            guard !Task.isCancelled, self.item == item else { return false }
+            if engine.nonsense >= 2 { models.putAside(engine); return false }
+            var cues = found.map { Cue(start: $0.start + p.from, end: $0.end + p.from, text: $0.text) }
             var span = Span(a: p.from, b: p.to)
             // The last sentence may be cut off. Leave it for the next piece, which starts there.
             if !p.last, cues.count > 1, let l = cues.last, l.end > p.to - 1, l.start > p.from + 4 { span.b = l.start; cues.removeLast() }
+            // When the engine stopped early although people go on talking, the next piece starts right there.
+            else if lead > 25, let l = cues.last, l.end < p.to - 6, l.end > p.from + 8 {
+                let tail = Array(x.suffix(Int((p.to - l.end) * Double(rate))))
+                if level(tail) != nil, !isMusic(tail) { span.b = l.end }
+            }
             track.add(span, cues)
             madeWith = max(madeWith, engine.choice.rank)
             done = track.done
@@ -266,11 +292,23 @@ final class Subtitler: ObservableObject {
         }
     }
 
-    private nonisolated static func recognise(_ x: [Float], _ e: Engine, _ language: String?, _ translate: Bool) async throws -> (cues: [Cue], language: String) {
-        guard x.count > rate / 2, let loud = level(x) else { return ([], "") }
-        let r = try await e.transcribe(loud, language: language, translate: translate)
-        if r.cues.isEmpty && isMusic(x) { return ([Cue(start: 0.2, end: 5, text: "♪")], "") }
-        return r
+    private func recognise(_ x: [Float], _ e: Engine, hurry: Bool) async throws -> [Cue] {
+        guard let (loud, music) = await Self.prepare(x) else { return [] }
+        var said = language == "auto" ? heard : language
+        if said == nil, let guess = await e.language(of: loud) {
+            // One guess over music can be wrong, so the language is settled only after enough evidence.
+            votes[guess.code, default: 0] += guess.sure
+            let best = votes.max { $0.value < $1.value }
+            if let best, best.value > 1.4 { heard = best.key; Log.write("language: \(best.key)") }
+            said = best?.key ?? guess.code
+        }
+        let cues = try await e.transcribe(loud, language: said ?? "ja", translate: translate, hurry: hurry)
+        return cues.isEmpty && music ? [Cue(start: 0.2, end: 5, text: "♪")] : cues
+    }
+
+    private nonisolated static func prepare(_ x: [Float]) async -> ([Float], Bool)? {
+        guard x.count > rate / 2, let loud = level(x) else { return nil }
+        return (loud, isMusic(x))
     }
 
     /// Once the better model is ready, it takes over a minute ahead, where nobody notices.

@@ -20,8 +20,8 @@ shot() { # also a small preview in the build log, for people who cannot download
   xcrun simctl io "$ID" screenshot "$OUT/$1.png"
   sips -s format jpeg -s formatOptions 55 -Z 700 "$OUT/$1.png" --out "$W/$1.jpg" >/dev/null; echo "PREVIEW $1 $(base64 -i "$W/$1.jpg" | tr -d '\n')"
 }
-xcrun simctl launch "$ID" $APP -light; sleep 8; shot start
-for i in $(seq 1 60); do grep -q "ready in" "$DOCS/log.txt" && break; sleep 5; done
+xcrun simctl launch "$ID" $APP -small; sleep 8; shot start
+for i in $(seq 1 120); do grep -q "works on" "$DOCS/log.txt" && break; sleep 5; done
 play() { # clip name, more options
   xcrun simctl launch --terminate-running-process "$ID" $APP -demo "$@"
   for i in $(seq 1 40); do sleep 3; grep -q "piece .* lines" "$DOCS/log.txt" && break; done
@@ -42,7 +42,7 @@ sleep 40; xcrun simctl launch --terminate-running-process "$ID" $APP -landscape 
 grep -qE "piece .*[1-9][0-9]* lines" "$OUT/live.txt" || { echo "No subtitles were made for live television."; BAD=1; }
 # The big model is meant for the Neural Engine, which the simulator does not have, so here it is very slow.
 xcrun simctl launch --terminate-running-process "$ID" $APP -best
-for i in $(seq 1 120); do grep -q "large.*ready in" "$DOCS/log.txt" && break; sleep 5; done
+for i in $(seq 1 120); do grep -qE "large.*(works on|no sensible)" "$DOCS/log.txt" && break; sleep 5; done
 cat "$DOCS/log.txt"; cp "$DOCS/old.mp4" "$DOCS/again"
 xcrun simctl launch --terminate-running-process "$ID" $APP -demo again; sleep 240; shot best; cat "$DOCS/log.txt"
 exit $BAD

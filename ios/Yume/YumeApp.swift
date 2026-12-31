@@ -82,6 +82,7 @@ struct RootView: View {
     private func demo() async {
         let a = ProcessInfo.processInfo.arguments
         if a.contains("-light") { home.models.get(.light) }
+        if a.contains("-small") { home.models.get(.small) }
         if a.contains("-best") { home.models.get(.best) }
         if a.contains("-landscape"), let w = UIApplication.shared.connectedScenes.first as? UIWindowScene { w.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) }
         if let i = a.firstIndex(of: "-link"), a.count > i + 1 { return home.open(link: a[i + 1]) }
