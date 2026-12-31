@@ -53,3 +53,16 @@ func TestSettle(t *testing.T) {
 		t.Fatal(h)
 	}
 }
+
+func TestInventedCredits(t *testing.T) {
+	for _, s := range []string{"Translated by Releska", "Subtitles by the Amara.org community", "Translation: Releska", "(Subbed by Somebody)", "English subtitles by Someone", "字幕:誰か", "Releska"} {
+		if cleanText(s) != "" {
+			t.Error("kept", s)
+		}
+	}
+	for _, s := range []string{"I read it with subtitles.", "The translation is difficult.", "Submit it by tomorrow.", "The timing was bad.", "This letter was translated by my father.", "字幕を見てください"} {
+		if cleanText(s) != s {
+			t.Error("lost", s)
+		}
+	}
+}

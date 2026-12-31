@@ -241,7 +241,7 @@ func (a *App) run(ctx context.Context, w *Whisper, p piece, lang string, transla
 		}
 		sort.SliceStable(cues, func(i, j int) bool { return cues[i].Start < cues[j].Start })
 	}
-	took := first // second tries only happen when there is time, so they say nothing about the speed
+	took := first                // second tries only happen when there is time, so they say nothing about the speed
 	if len(cues) == 0 && music { // a sign that Yume is listening during songs
 		return s, []Cue{{p.from + 0.2, p.from + 5, "♪"}}, took, nil
 	}

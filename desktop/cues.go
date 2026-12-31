@@ -226,13 +226,16 @@ func (t *Track) write(path string) error { return os.WriteFile(path, []byte(t.sr
 // Sound descriptions such as [Music] or (applause) are not speech.
 var notSpeech = regexp.MustCompile(`^\s*([\[(（【♪*].*[\])）】♪*]|[♪\s.…]*)\s*$`)
 
+// Names of subtitle writers, learned from films the engine was trained with. Nobody says them.
+var credits = regexp.MustCompile(`(?i)^\W*(english |japanese )?(sub(s|bed|titles?|titled|titling)?|translat(ed|ions?|or)|transcri(bed|pts?|ption)|captions?|captioned|timed|timing)( (and|&) \w+)?( (created|made|provided))? ?(by\b|:).{1,50}$|amara\.org|\breleska\b|^\W*(字幕|翻訳)(制作|作成|翻訳)?(者)?\s*(by|[:：]).{1,30}$`)
+
 func cleanText(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	switch strings.ToLower(strings.Trim(s, " .!。！")) { // invented by the engine over music, never really said
 	case "thank you for watching", "thanks for watching", "please subscribe", "please subscribe to my channel", "ご視聴ありがとうございました", "チャンネル登録お願いします", "subtitles by the amara.org community":
 		return ""
 	}
-	if notSpeech.MatchString(s) {
+	if notSpeech.MatchString(s) || len([]rune(s)) < 90 && credits.MatchString(s) {
 		return ""
 	}
 	return s
