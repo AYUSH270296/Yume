@@ -13,10 +13,13 @@ struct Item: Identifiable, Equatable {
     var key: String               // recognises the video next time
     var headers: [String: String] = [:]
     var scoped: URL? = nil        // a file outside the app needs permission while it plays
+    var backup: String? = nil     // the same video, simpler, in case there is no picture
+    var courier: Courier? = nil   // fetches it, as long as this item exists
+    static func == (a: Item, b: Item) -> Bool { a.key == b.key && a.url == b.url }
     var isLocal: Bool { !url.contains("://") || url.hasPrefix("file://") }
     var isYouTube: Bool { key.hasPrefix("youtube:") }
     /// Streams are listened to through the player's own buffer, because many IPTV accounts allow only one connection.
-    var fromBuffer: Bool { !isLocal && audio == nil }
+    var fromBuffer: Bool { !isLocal && audio == nil && !isYouTube }
 }
 
 struct AudioTrack: Identifiable, Equatable { let id: Int; let name, lang: String; let selected: Bool; let picture: Bool }
@@ -63,6 +66,9 @@ final class Player: ObservableObject {
     private var ticker: DispatchSourceTimer?
     private var holding = false
     private var background = false
+    private var blind = 0
+    /// Told when the player had to change to another version of the same video.
+    var replacing: ((Item) -> Void)?
     private var rate: Float = 1
     @Published private(set) var ended = false
     /// The theatre is in front of the picture.
@@ -71,7 +77,7 @@ final class Player: ObservableObject {
     func open(_ new: Item) {
         close()
         problem = nil; time = 0; duration = 0; aspect = 0; buffering = true; wantsToPlay = true; holding = false; ended = false; covered = false; audioTracks = []; subtitleTracks = []; ownText = ""; ownTrack = nil; fill = false
-        bars = Bars(); seen = []; rate = 1
+        bars = Bars(); seen = []; rate = 1; blind = 0
         usesApple = false; fast = false; direct = false; liveEnd = 0; liveStart = 0
         if let u = new.scoped { _ = u.startAccessingSecurityScopedResource() }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -238,6 +244,14 @@ final class Player: ObservableObject {
                 if abs(self.aspect - shape) > 0.01, shape > 0 { self.aspect = shape }
                 if self.buffering != waits { self.buffering = waits }
                 if self.ended != eof { self.ended = eof }
+                // Sound but no picture: take the simpler version.
+                self.blind = shape == 0 && now > 1 && !waits ? self.blind + 1 : 0
+                if self.blind > 8, let b = new.backup {
+                    Log.write("no picture, using the simpler version")
+                    var simple = new
+                    simple.url = b; simple.audio = nil; simple.backup = nil
+                    self.replacing?(simple)
+                }
                 if let sounds, sounds != self.audioTracks { self.audioTracks = sounds }
                 if let subs, subs != self.subtitleTracks { self.subtitleTracks = subs }
                 if self.ownText != own { self.ownText = own }
@@ -402,13 +416,15 @@ enum YouTubeLink {
         let all = try await video.streams.filter(\.isNativelyPlayable)
         let picture = all.filter { $0.includesVideoTrack && !$0.includesAudioTrack && $0.videoCodec == .avc1 && ($0.videoResolution ?? 0) <= 1080 }.max { ($0.videoResolution ?? 0, $0.bitrate ?? 0) < ($1.videoResolution ?? 0, $1.bitrate ?? 0) }
         let sound = all.filter { $0.includesAudioTrack && !$0.includesVideoTrack }.max { ($0.bitrate ?? 0) < ($1.bitrate ?? 0) }
-        if let picture, let sound {
-            try await picture.waitUntilAvailable(); try await sound.waitUntilAvailable()
-            return Item(title: title, url: picture.url.absoluteString, audio: sound.url.absoluteString, key: "youtube:\(id)")
-        }
-        guard let both = all.filter(\.includesVideoAndAudioTrack).max(by: { ($0.videoResolution ?? 0) < ($1.videoResolution ?? 0) }) else { throw Failure("YouTube did not give this video to Yume.") }
-        try await both.waitUntilAvailable()
-        return Item(title: title, url: both.url.absoluteString, audio: nil, key: "youtube:\(id)")
+        let both = all.filter(\.includesVideoAndAudioTrack).max { ($0.videoResolution ?? 0) < ($1.videoResolution ?? 0) }
+        Log.write("YouTube: picture \(picture?.videoResolution ?? 0), sound \(sound != nil), simple \(both?.videoResolution ?? 0)")
+        var links: [String: URL] = [:]
+        if let picture, let sound { try await picture.waitUntilAvailable(); try await sound.waitUntilAvailable(); links["picture"] = picture.url; links["sound"] = sound.url }
+        if let both { if links.isEmpty { try await both.waitUntilAvailable() }; links["both"] = both.url }
+        guard !links.isEmpty else { throw Failure("YouTube did not give this video to Yume.") }
+        let courier = Courier(links), base = try await courier.start(), separate = links["picture"] != nil
+        return Item(title: title, url: base + (separate ? "picture" : "both"), audio: separate ? base + "sound" : nil, key: "youtube:\(id)",
+                    backup: separate && both != nil ? base + "both" : nil, courier: courier)
     }
 }
 

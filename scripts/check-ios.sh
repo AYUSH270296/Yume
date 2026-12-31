@@ -66,6 +66,8 @@ grep -q "open with Apple's player: live" "$OUT/live-hls.txt" && ! grep -q "using
 grep -q "open with Apple's player: live" "$OUT/live-ts.txt" && ! grep -q "using mpv" "$OUT/live-ts.txt" || { echo "TS did not play with Apple's player."; BAD=1; }
 kill $TV $WEB $TS || true
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo wide.mp4; sleep 40; shot apple-file; cat "$DOCS/log.txt"
+# YouTube often refuses build machines, so this one is only for information.
+xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -link 'https://www.youtube.com/watch?v=jNQXAC9IVRw'; sleep 45; shot youtube; echo "== youtube"; cat "$DOCS/log.txt"
 # An old programme inside a widescreen video belongs in the television, with either player.
 cp "$DOCS/bars.mp4" "$DOCS/bars"
 for f in bars bars.mp4; do xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo $f; sleep 45; shot "${f/./-}"; cat "$DOCS/log.txt"; grep -q "black bars: 12" "$DOCS/log.txt" || { echo "The black bars in $f were not found."; BAD=1; }; done

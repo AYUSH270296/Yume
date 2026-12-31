@@ -24,7 +24,9 @@ final class Home: ObservableObject {
     @Published var channels = Playlist.load()
     @Published var showChannels = false
 
-    func play(_ item: Item) { player.open(item); subs.start(item); playing = player.item != nil; if !playing { problem = player.problem } }
+    func play(_ item: Item) {
+        player.replacing = { [weak self] i in self?.subs.stop(); self?.player.open(i); self?.subs.start(i) }
+        player.open(item); subs.start(item); playing = player.item != nil; if !playing { problem = player.problem } }
     func close() { subs.stop(); player.close(); playing = false; Inbox.empty() }
     /// Starts the same thing again, for example with another player.
     func again() { if let i = player.item { subs.stop(); player.open(i); subs.start(i) } }

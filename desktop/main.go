@@ -137,6 +137,10 @@ type App struct {
 	network      bool
 	holding      bool
 	holdFrom     time.Time
+	flowing      bool    // the video has started and does not stop for subtitles again
+	flowShort    bool    // the next start follows a jump
+	flowPos      float64 // where the video was a moment ago
+	speed        float64 // set by pace
 	track        Track
 	current      piece
 	cancel       context.CancelFunc
@@ -184,7 +188,7 @@ func main() {
 		exe = e
 	}
 	a := &App{dir: dataDir(), quit: make(chan struct{}), engineDone: make(chan struct{}), menuPick: map[string]func(int){}, powerChanged: make(chan struct{}, 1), channel: -1,
-		cfg: Config{Subs: true, Lang: "auto", Translate: true, Model: "auto", Power: "auto", Auto: smallModel, Sync: true, Theme: "auto", Cheeky: true, Guests: true, Frame: "auto", Trim: true}}
+		cfg: Config{Subs: true, Lang: "auto", Translate: true, Model: "auto", Power: "auto", Auto: smallModel, Theme: "auto", Cheeky: true, Guests: true, Frame: "auto", Trim: true}}
 	a.mpvExe, a.whisperExes = tools(filepath.Dir(exe))
 	a.models = filepath.Join(a.dir, "models")
 	conf := filepath.Join(a.dir, "player")
@@ -215,6 +219,9 @@ func main() {
 		if t := a.cfg.Speed[goodModel]; t > 0 && t < 13 {
 			a.cfg.Auto, a.cfg.Tuned = goodModel, true
 		}
+	}
+	if a.cfg.Version < 4 { // videos no longer stop for subtitles, unless the viewer wants that
+		a.cfg.Version, a.cfg.Sync = 4, false
 	}
 	if a.cfg.Engines == nil {
 		a.cfg.Engines = map[string]string{}
@@ -366,6 +373,7 @@ func (a *App) fileLoaded() {
 	a.mu.Lock()
 	a.playing, a.network, a.native, a.nowait = true, network, false, false
 	a.holding = false
+	a.flowing, a.flowShort, a.flowPos = false, false, 0
 	a.mu.Unlock()
 	a.mu.Lock()
 	a.media++
@@ -400,7 +408,7 @@ func (a *App) fileLoaded() {
 		_, err = os.Stat(filepath.Join(a.models, a.cfg.Model))
 	}
 	a.modelHere = err == nil
-	hold := a.cfg.Subs && a.cfg.Sync && a.modelHere && !a.native && len(a.track.done) == 0
+	hold := a.cfg.Subs && a.modelHere && !a.native && len(a.track.done) == 0
 	a.mu.Unlock()
 	var tracks []mpvTrack
 	a.mpv.get("track-list", &tracks)
@@ -791,7 +799,7 @@ func (a *App) subsMenu() {
 	}
 	a.menu("subs", "AI subtitles:", []string{
 		"AI subtitles: " + onOff(c.Subs), "Spoken language: " + lang, "Show: " + out, "Quality: " + model,
-		"Wait for subtitles so they are never late: " + onOff(c.Sync), "Save as .srt",
+		"Pause the video when subtitles are not ready: " + onOff(c.Sync), "Save as .srt",
 	}, 1, func(i int) {
 		switch i {
 		case 0:
@@ -974,7 +982,9 @@ func (a *App) export() {
 	path := a.mpv.str("path")
 	title := a.mpv.str("media-title")
 	a.mu.Lock()
-	n, text, done, network := len(a.track.cues), a.track.srt(), a.track.done, a.network
+	clean := a.track
+	clean.late = Cue{}
+	n, text, done, network := len(a.track.cues), clean.srt(), a.track.done, a.network
 	a.mu.Unlock()
 	if n == 0 {
 		a.mpv.osd("There are no AI subtitles to save yet.")

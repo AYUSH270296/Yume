@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -24,6 +25,7 @@ func (a *App) gateLoop() {
 		a.mu.Lock()
 		playing := a.playing && a.cfg.Subs && !a.native
 		wait := a.cfg.Sync && !a.nowait && (a.ready || a.modelHere)
+		flow := !a.cfg.Sync && (a.ready || a.modelHere)
 		holding, since, network, session := a.holding, a.holdFrom, a.network, a.session
 		cost := a.cost
 		if a.quickCost > 0 {
@@ -32,6 +34,7 @@ func (a *App) gateLoop() {
 		a.mu.Unlock()
 		if !playing {
 			a.hold("")
+			a.pace(1)
 			continue
 		}
 		var tracks []mpvTrack
@@ -50,6 +53,11 @@ func (a *App) gateLoop() {
 		lead := covered - pos
 		finished := !network && dur > 0 && covered >= dur-0.5
 		a.refreshSubs(tracks, lead < 3 || finished)
+		if flow && audio && !other {
+			a.flow(pos, lead, finished, network)
+			continue
+		}
+		a.pace(1)
 		if !wait || !audio || other {
 			a.hold("")
 			continue
@@ -81,6 +89,83 @@ func (a *App) gateLoop() {
 			a.mpv.osd("Subtitles are taking too long, so the video goes on without waiting.\nA faster quality setting may help: Shift+A.")
 		}
 	}
+}
+
+// flow is the usual way: one short start, and then the video never stops for subtitles again. Files can be
+// listened to far ahead, and live channels start a little behind, so there is a reserve nobody notices.
+// When it shrinks, the video runs a few percent slower for a while.
+func (a *App) flow(pos, lead float64, finished, network bool) {
+	a.mu.Lock()
+	jumped := pos-a.flowPos > 5 || a.flowPos-pos > 5
+	a.flowPos = pos
+	if jumped && a.flowing && lead < 1 {
+		a.flowing, a.flowShort = false, true // a jump is a new start, but a shorter one
+	}
+	if a.nowait { // the viewer pressed play
+		a.flowing = true
+	}
+	flowing, holding, since, limit := a.flowing, a.holding, time.Since(a.holdFrom), 12*time.Second
+	if a.flowShort {
+		limit = 5 * time.Second
+	}
+	a.mu.Unlock()
+	if !flowing {
+		switch {
+		case lead >= 2 || finished || (holding && since > limit):
+			a.mu.Lock()
+			a.flowing = true
+			a.mu.Unlock()
+			a.hold("")
+		case !holding && !a.mpv.flag("pause") && !a.mpv.flag("eof-reached"):
+			a.hold("wait")
+		}
+		return
+	}
+	a.hold("")
+	room := 1.0 // how much further behind live television may fall
+	if network {
+		room = 45 - (a.mpv.num("demuxer-cache-time") - pos)
+	}
+	if lead < 3 && room > 0 && !finished {
+		a.pace(0.94)
+	} else if lead > 9 || room < -5 || finished {
+		a.pace(1)
+	}
+}
+
+// pace changes the speed a little, unless the viewer has chosen a speed. Voices keep their pitch.
+func (a *App) pace(to float64) {
+	a.mu.Lock()
+	was := a.speed
+	a.mu.Unlock()
+	if was == 0 {
+		was = 1
+	}
+	if was == to {
+		return
+	}
+	if now := a.mpv.num("speed"); math.Abs(now-was) < 0.001 {
+		a.mpv.call("set_property", "speed", to)
+	}
+	a.mu.Lock()
+	a.speed = to
+	a.mu.Unlock()
+}
+
+// catchUp shows a line that was ready only after it was said, as live captions on television do.
+// It is called with the lock held.
+func (a *App) catchUp(now float64, cues []Cue) {
+	var text []string
+	for _, c := range cues {
+		if c.End+0.3 < now && c.End > now-12 && c.Text != "♪" {
+			text = append(text, c.Text)
+		}
+	}
+	if len(text) == 0 {
+		return
+	}
+	line := strings.Join(text[max(0, len(text)-2):], " ")
+	a.track.late = Cue{now + 0.4, now + 0.4 + min(max(1.8, float64(len([]rune(line)))/20), 5), line}
 }
 
 // hold pauses for subtitles: "start" shows the loading screen, "wait" only a note, "" goes on.

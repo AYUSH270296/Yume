@@ -65,6 +65,9 @@ func (a *App) threads() int {
 	case "max":
 		n = a.pc.cores * 3 / 4
 	}
+	if runtime.GOOS == "darwin" { // there the processor makes the subtitles, and often draws the video as well
+		n = min(n, a.pc.cores*3/8)
+	}
 	return max(1, min(n, 10))
 }
 

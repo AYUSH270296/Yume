@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// When a decoration appears.
+enum When: String { case auto, always, never }
+
 struct PlayerView: View {
     @ObservedObject var home: Home
     @ObservedObject var player: Player
@@ -9,26 +12,30 @@ struct PlayerView: View {
     @State private var hide: Task<Void, Never>?
     @State private var drag: Double?
     @State private var menu = false
-    @AppStorage("room") private var room = true
+    @AppStorage("look.room") private var room = When.auto
+    @AppStorage("look.theatre") private var theatre = When.auto
     @AppStorage("subs.size") private var size = 1.0
     @AppStorage("visitors") private var visitors = true
     @State private var guest: Guest?
     @State private var scene: TheatreView.Scene?
     @State private var greeted = false
     @State private var actor = Int.random(in: 0 ..< 6)
-    private var period: Bool { visitors && player.item.map(Shows.isPeriod) == true }
+    private var period: Bool { theatre == .always || theatre == .auto && player.item.map(Shows.isPeriod) == true }
 
     // The glass of the television, as parts of the picture of the room.
     private let glass = CGRect(x: 0.232, y: 0.055, width: 0.480, height: 0.640)
 
     var body: some View {
         GeometryReader { g in
-            let inRoom = room && player.shape > 1 && player.shape < 1.5 && g.size.width > g.size.height && !player.fill
+            let old = player.shape > 1 && player.shape < 1.5
+            let inRoom = player.shape > 0 && !player.fill && (room == .always || room == .auto && old)
             let place = inRoom ? glassFrame(g.size) : CGRect(origin: .zero, size: g.size)
             ZStack(alignment: .topLeading) {
                 Color.black
                 if inRoom { // a still picture: nothing to redraw, so it costs no battery
-                    Look.room.resizable().frame(width: g.size.width, height: roomHeight(g.size)).accessibilityHidden(true)
+                    let r = roomFrame(g.size)
+                    Color(red: 0.055, green: 0.035, blue: 0.025)
+                    Look.room.resizable().frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).accessibilityHidden(true)
                 }
                 let shape = pictureSize(place.size)
                 VideoView(layer: player.layer) // black bars inside the video lie outside the frame
@@ -58,10 +65,10 @@ struct PlayerView: View {
             Task { try? await Task.sleep(for: .seconds(1)); guest = Shows.guest(for: item, duration: player.duration) }
         }
         .onChange(of: player.ended) { _, end in
-            guard end, visitors else { return }
-            if period { scene = .end } else { guest = .hostess(2) }
+            guard end else { return }
+            if period { scene = .end } else if visitors { guest = .hostess(2) }
         }
-        .sheet(isPresented: $menu) { OptionsView(home: home, player: player, subs: subs, models: models, room: $room, visitors: $visitors, size: $size).presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $menu) { OptionsView(home: home, player: player, subs: subs, models: models, room: $room, theatre: $theatre, visitors: $visitors, size: $size).presentationDetents([.medium, .large]) }
     }
 
     private func leave(_ s: TheatreView.Scene) {
@@ -70,10 +77,15 @@ struct PlayerView: View {
         if s == .leave { home.close() } else { player.covered = false }
     }
 
-    private func roomHeight(_ s: CGSize) -> CGFloat { max(s.width * 9 / 16, s.height) }
+    /// Sideways the whole room fills the screen. Upright, one sits closer to the television.
+    private func roomFrame(_ s: CGSize) -> CGRect {
+        if s.width > s.height { return CGRect(x: 0, y: 0, width: s.width, height: max(s.width * 9 / 16, s.height)) }
+        let w = s.width * 0.9 / glass.width, h = w * 9 / 16
+        return CGRect(x: s.width / 2 - glass.midX * w, y: (s.height - h) / 2, width: w, height: h)
+    }
     private func glassFrame(_ s: CGSize) -> CGRect {
-        let h = roomHeight(s)
-        return CGRect(x: glass.minX * s.width, y: glass.minY * h, width: glass.width * s.width, height: glass.height * h)
+        let r = roomFrame(s)
+        return CGRect(x: r.minX + glass.minX * r.width, y: r.minY + glass.minY * r.height, width: glass.width * r.width, height: glass.height * r.height)
     }
 
     private func pictureSize(_ s: CGSize) -> CGSize {
@@ -176,7 +188,8 @@ struct OptionsView: View {
     @ObservedObject var player: Player
     @ObservedObject var subs: Subtitler
     @ObservedObject var models: Models
-    @Binding var room: Bool
+    @Binding var room: When
+    @Binding var theatre: When
     @Binding var visitors: Bool
     @Binding var size: Double
     @State private var choose = false
@@ -211,10 +224,13 @@ struct OptionsView: View {
                     Text("Playing with \(player.usesApple ? "Apple's player" : player.fast ? "mpv, low latency" : "mpv"). Automatic takes Apple's player for HLS and TS channels and MP4 files, which keeps the phone coolest, and mpv for the rest. Low latency is closest to live, but leaves no time for AI subtitles.")
                 }
                 Section {
+                    Picker("Television room", selection: $room) { Text("For 4:3 shows").tag(When.auto); Text("Always").tag(When.always); Text("Never").tag(When.never) }
+                    Picker("Rakugo theatre", selection: $theatre) { Text("For period dramas").tag(When.auto); Text("Always").tag(When.always); Text("Never").tag(When.never) }
+                    Toggle("Greetings and cheeky visitor", isOn: $visitors)
+                } header: { Text("Look") } footer: { Text("The theatre opens when a video starts and says goodbye when you leave early.") }
+                Section {
                     Picker("Effort", selection: $subs.power) { ForEach(Power.allCases, id: \.self) { Text($0.name).tag($0) } }
-                    Toggle("Old television for 4:3 shows", isOn: $room)
                     Toggle("Remove black bars inside videos", isOn: $trim)
-                    Toggle("Theatre, greetings and cheeky visitor", isOn: $visitors)
                 } header: { Text("Phone") } footer: { Text("Yume works ahead in short bursts and then rests. It slows down when the phone gets warm or is in Low Power Mode.") }
             }
             .navigationTitle(player.item?.title ?? "").navigationBarTitleDisplayMode(.inline)

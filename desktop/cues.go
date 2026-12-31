@@ -18,6 +18,7 @@ type span struct{ a, b float64 }
 type Track struct {
 	cues []Cue
 	done []span
+	late Cue // a line said a moment ago, shown now because it was not ready in time
 }
 
 const gap = 0.3 // ignore uncovered slivers shorter than this
@@ -130,6 +131,10 @@ func (t *Track) srt() string {
 			same = 0
 		}
 		all = append(all, split(c)...)
+	}
+	if t.late.Text != "" {
+		all = append(all, t.late)
+		sort.SliceStable(all, func(i, j int) bool { return all[i].Start < all[j].Start })
 	}
 	var b strings.Builder
 	for i, c := range all {

@@ -94,13 +94,15 @@ func (a *App) plan() (p piece, ok bool) {
 			}
 			p.live = true
 			p.from = max(r.Start, a.track.next(max(r.Start, pos)))
-			p.to = min(p.from+pieceLen, r.End)
-			p.last = cs.EOF && p.to >= r.End
-			// More context means better subtitles, so collect longer pieces while there are subtitles in hand.
-			least := liveMin
-			if p.from-pos > a.cost*1.3+3 {
+			long, least := pieceLen, liveMin
+			switch lead := p.from - pos; {
+			case lead < 3: // somebody is waiting for the words: a short piece brings them sooner
+				long, least = 10, 5
+			case lead > a.cost*1.3+3: // more context means better subtitles
 				least = liveLong
 			}
+			p.to = min(p.from+long, r.End)
+			p.last = cs.EOF && p.to >= r.End
 			if n := p.to - p.from; n >= least || (first && n >= 5) || (p.last && n > 0.5) {
 				return p, true
 			}
@@ -397,6 +399,7 @@ func (a *App) engineLoop() {
 		cancelled := ctx.Err() != nil
 		cancel()
 		fmt.Fprintf(a.log, "piece %.1f-%.1f at %.1f live=%v quick=%v cues=%d took=%.1fs err=%v\n", p.from, p.to, a.mpv.num("time-pos"), p.live, use != w, len(cues), took, err)
+		now := a.mpv.num("time-pos")
 		a.mu.Lock()
 		a.current = piece{}
 		if a.session != session || cancelled {
@@ -430,6 +433,9 @@ func (a *App) engineLoop() {
 			a.madeWith = loaded
 		}
 		a.track.add(s, cues)
+		if a.track.late = (Cue{}); !a.cfg.Sync {
+			a.catchUp(now, cues)
+		}
 		a.dirty = a.dirty || len(cues) > 0
 		a.remember()
 		a.mu.Unlock()

@@ -1,6 +1,5 @@
 import CommonCrypto
 import Foundation
-import Network
 
 /// Receives a live channel once, and passes it on inside the phone: to Apple's player as a tidy HLS stream, and to the
 /// subtitles as sound. Raw TS channels are cut into pieces on the way. One connection is enough for both.
@@ -11,12 +10,11 @@ actor Relay {
     private let source: URL
     private let headers: [String: String]
     private let folder = FileManager.default.temporaryDirectory.appending(path: "relay-\(UUID().uuidString)")
-    private let secret = UUID().uuidString // other apps on the phone cannot guess the address
     private var parts: [Part] = []
     private var header: URL? // the start of fMP4 streams
     private var kind = "ts"
     private var end = 0.0, count = 0
-    private var listener: NWListener?
+    private var server: LocalServer?
     private var work: Task<Void, Never>?
     private(set) var problem: String?
     private var behind = 0.0, raw = false
@@ -55,18 +53,20 @@ actor Relay {
             bytes.task.cancel()
             throw Failure("neither HLS nor TS")
         }
-        let port = try await serve()
+        let local = LocalServer { [weak self] name in await self?.answer(name) }
+        server = local
+        let base = try await local.start()
         for _ in 0 ..< 200 { // up to 20 seconds
             if let problem { throw Failure(problem) }
             if end - (parts.first?.start ?? 0) >= min(behind, raw ? 8 : 12), parts.count >= 2 { break }
             try await Task.sleep(for: .milliseconds(100))
         }
         guard !parts.isEmpty else { throw Failure("nothing arrived") }
-        return URL(string: "http://127.0.0.1:\(port)/\(secret)/live.m3u8")!
+        return URL(string: base + "live.m3u8")!
     }
 
     func stop() {
-        work?.cancel(); listener?.cancel(); listener = nil
+        work?.cancel(); server?.stop(); server = nil
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -256,54 +256,12 @@ actor Relay {
         return s
     }
 
-    private func answer(_ path: String) -> (Data, String)? {
-        guard path.hasPrefix("/\(secret)/") else { return nil }
-        let name = String(path.dropFirst(secret.count + 2).prefix { $0 != "?" })
-        if name == "live.m3u8" { return (Data(playlist().utf8), "application/vnd.apple.mpegurl") }
-        if name == "head.mp4", let header, let d = try? Data(contentsOf: header) { return (d, "video/mp4") }
+    private func answer(_ name: String) -> LocalServer.Source? {
+        func whole(_ d: Data, _ type: String) -> LocalServer.Source { LocalServer.Source(type: type, size: d.count) { d.subdata(in: $0) } }
+        if name == "live.m3u8" { return whole(Data(playlist().utf8), "application/vnd.apple.mpegurl") }
+        if name == "head.mp4", let header, let d = try? Data(contentsOf: header) { return whole(d, "video/mp4") }
         guard let p = parts.first(where: { "\($0.n).\(kind)" == name }), let d = try? Data(contentsOf: p.file) else { return nil }
-        return (d, kind == "ts" ? "video/mp2t" : "video/iso.segment")
-    }
-
-    private func serve() async throws -> UInt16 {
-        let options = NWParameters.tcp
-        options.requiredInterfaceType = .loopback // never visible to the network
-        let l = try NWListener(using: options)
-        listener = l
-        l.newConnectionHandler = { [weak self] c in
-            c.start(queue: .global(qos: .userInitiated))
-            self?.converse(c, Data())
-        }
-        l.start(queue: .global(qos: .userInitiated))
-        for _ in 0 ..< 100 {
-            if let p = l.port?.rawValue, p > 0 { return p }
-            try await Task.sleep(for: .milliseconds(30))
-        }
-        throw Failure("the relay did not start")
-    }
-
-    private nonisolated func converse(_ c: NWConnection, _ before: Data) {
-        c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] d, _, done, error in
-            guard let self, error == nil, let d, !d.isEmpty || !done else { c.cancel(); return }
-            let all = before + d
-            guard let stop = all.range(of: Data("\r\n\r\n".utf8)) else { if all.count < 65536 { self.converse(c, all) } else { c.cancel() }; return }
-            let text = String(decoding: all[..<stop.lowerBound], as: UTF8.self), rest = Data(all[stop.upperBound...])
-            let words = text.prefix { $0 != "\r" }.split(separator: " ")
-            let range = text.range(of: #"(?i)\nrange: *bytes=(\d*)-(\d*)"#, options: .regularExpression).map { String(text[$0]).split(separator: "=").last!.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) } }
-            Task {
-                var reply = Data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".utf8)
-                if words.count > 1, let (body, type) = await self.answer(String(words[1])) {
-                    var part = body, status = "200 OK", more = ""
-                    if let range, let a = range.first ?? nil, a < body.count {
-                        let b = min((range.count > 1 ? range[1] : nil) ?? body.count - 1, body.count - 1)
-                        part = body.subdata(in: a ..< max(a, b) + 1); status = "206 Partial Content"; more = "Content-Range: bytes \(a)-\(b)/\(body.count)\r\n"
-                    }
-                    reply = Data("HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(part.count)\r\nAccept-Ranges: bytes\r\nCache-Control: no-cache\r\n\(more)\r\n".utf8)
-                    if words[0] != "HEAD" { reply += part }
-                }
-                c.send(content: reply, completion: .contentProcessed { e in if e == nil { self.converse(c, rest) } else { c.cancel() } })
-            }
-        }
+        return whole(d, kind == "ts" ? "video/mp2t" : "video/iso.segment")
     }
 }
 

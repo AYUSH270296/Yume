@@ -10,7 +10,7 @@
 ## What it does
 
 - Plays most video files, IPTV playlists (M3U), web streams and YouTube links.
-- Makes subtitles **ahead of the picture**, so they are there when the words are spoken. If they would be late, the picture waits.
+- Makes subtitles **ahead of the picture**, so they are there when the words are spoken. After a short start the video does not stop for them again.
 - Translates speech from many languages into **English**, or writes it down in the original language.
 - Remembers finished subtitles, and saves them as `.srt`.
 - Fits itself to the computer: it measures your graphics card and processor, picks a model to match, and rests when it is far enough ahead.
@@ -46,7 +46,7 @@ Family visiting? Both the cheeky visitor and the little greetings can be switche
 
 **It needs some patience and some power.**
 - When Yume first opens, it downloads a speech model: 252 MB, and later up to about 1.1 GB if your computer can use it. You can watch meanwhile, and an interrupted download continues where it stopped.
-- On the iPhone, a video starts after a few seconds and then never stops for subtitles; live television runs about half a minute behind. Now and then a line comes a little late.
+- A video starts after a few seconds and then does not stop for subtitles; live television runs up to half a minute behind. Now and then a line comes a little late.
 - After a jump to a new place, subtitles take a few seconds, longer on old computers.
 - Making subtitles is real work. A laptop will get warmer and its battery will drain faster. *Light* mode helps.
 
