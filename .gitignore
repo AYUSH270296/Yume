@@ -1,0 +1,5 @@
+work/
+dist/
+*.syso
+.DS_Store
+__pycache__/

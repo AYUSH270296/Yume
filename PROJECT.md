@@ -1,0 +1,61 @@
+# The project
+
+## What we are trying to achieve
+
+A great many old shows, above all Japanese ones, never got subtitles in English. Yume should make watching them feel as natural as watching something that did:
+
+1. **Subtitles that are simply there.** In time with the speech, for any video, without files to search for.
+2. **On every device.** Windows, Mac and iPhone, from an old laptop to a gaming PC, each getting the best it can manage while staying cool.
+3. **A pleasure to be in.** A place with a mood of its own, not another grey player.
+4. **Private.** Speech never leaves the device.
+
+## How it is made
+
+Yume is **made with Claude**, Anthropic's AI. A person has the ideas, watches real shows with it and says what is wrong; Claude writes the code, draws the pictures, tests what it can and writes the documentation. We say so openly, so that everyone can decide for themselves. **If you don't want to install something made this way, please don't.**
+
+What that means in practice: much of the testing happens in simulated surroundings, not on many real machines. Bugs that only show on particular hardware are likely. Reports are very welcome.
+
+## Where we are
+
+**Working**
+- [x] Windows player with installer: files, IPTV, web links, YouTube
+- [x] Subtitles made ahead of the picture, on the graphics card or processor, whichever is faster
+- [x] English translation or the original language, `.srt` export, remembered subtitles
+- [x] Quick subtitles after a jump, then a better model takes over
+- [x] Automatic choice of model by speed and memory; Light, Balanced and Maximum modes
+- [x] Kotatsu room with CRT, rakugo theatre, soft glow, removal of black bars inside a video
+
+**Built, but not yet tried on real hardware**
+- [ ] Mac with Intel processor
+- [ ] Mac with Apple silicon
+- [ ] Windows with NVIDIA or AMD graphics
+- [ ] Processors without AVX2
+
+**Next: iPhone**
+- [ ] Player for files, IPTV and YouTube
+- [ ] Whisper on the Neural Engine, with a larger model as the default and lighter ones to choose from
+- [ ] Work in bursts and slow down when iOS reports that the phone is getting warm
+- [ ] An unsigned IPA built here, for installing with AltStore, SideStore or Sideloadly
+
+**Ideas for later**
+- [ ] A separate translation model, for better English than Whisper alone gives
+- [ ] The computer makes the subtitles, the phone only plays them
+
+## What it will probably never be
+
+- As good as a human translator.
+- A source of channels or videos.
+- Something with an account or a server behind it.
+
+## How it works
+
+| Part | What it does |
+|---|---|
+| `desktop/*.go` | The app: opens videos, plans which piece to listen to next, starts the engines, talks to the player |
+| `desktop/assets/yume.lua`, `room.glsl` | What you see: screens, menus, the room |
+| `desktop/art/` | Programs that draw every picture |
+| `scripts/` | Builds for each system |
+| mpv | Plays the video |
+| whisper.cpp | Turns speech into text, as a separate program |
+
+A video is cut into pieces of up to 28 seconds. Each is made louder if needed, checked for speech, and given to Whisper. A cut-off sentence at the end is left for the next piece. If the picture gets close to the last finished subtitle, it waits.

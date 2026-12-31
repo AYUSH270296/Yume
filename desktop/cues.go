@@ -1,0 +1,162 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+type Cue struct {
+	Start, End float64
+	Text       string
+}
+type span struct{ a, b float64 }
+
+// Track holds the subtitles made so far and which parts of the video they cover.
+type Track struct {
+	cues []Cue
+	done []span
+}
+
+const gap = 0.3 // ignore uncovered slivers shorter than this
+
+func (t *Track) add(s span, cues []Cue) {
+	kept := t.cues[:0:0]
+	for _, c := range t.cues {
+		if c.Start < s.a-0.01 || c.Start >= s.b {
+			kept = append(kept, c)
+		}
+	}
+	t.cues = append(kept, cues...)
+	sort.SliceStable(t.cues, func(i, j int) bool { return t.cues[i].Start < t.cues[j].Start })
+	all := append(t.done, s)
+	sort.Slice(all, func(i, j int) bool { return all[i].a < all[j].a })
+	out := all[:1:1]
+	for _, x := range all[1:] {
+		if l := &out[len(out)-1]; x.a <= l.b+gap {
+			l.b = max(l.b, x.b)
+		} else {
+			out = append(out, x)
+		}
+	}
+	t.done = out
+}
+
+// cut forgets everything after t, so that a better model can do it again.
+func (t *Track) cut(at float64) {
+	var cues []Cue
+	for _, c := range t.cues {
+		if c.Start < at {
+			cues = append(cues, c)
+		}
+	}
+	var done []span
+	for _, s := range t.done {
+		if s.a < at {
+			done = append(done, span{s.a, min(s.b, at)})
+		}
+	}
+	t.cues, t.done = cues, done
+}
+
+// next is the first moment at or after pos that has no subtitles yet.
+func (t *Track) next(pos float64) float64 {
+	for _, s := range t.done {
+		if pos >= s.a-gap && pos < s.b {
+			return s.b
+		}
+	}
+	return pos
+}
+
+// limit is where the next finished part begins after pos.
+func (t *Track) limit(pos, end float64) float64 {
+	for _, s := range t.done {
+		if s.a > pos && s.a < end {
+			return s.a
+		}
+	}
+	return end
+}
+
+func stamp(t float64) string {
+	ms := int64(max(0, t)*1000 + 0.5)
+	return fmt.Sprintf("%02d:%02d:%02d,%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
+}
+
+const maxCue = 84 // two comfortable lines
+
+// split breaks a long subtitle where a reader would pause, sharing its time by length.
+func split(c Cue) []Cue {
+	r := []rune(c.Text)
+	if len(r) <= maxCue {
+		return []Cue{c}
+	}
+	best, score := len(r)/2, -1.0
+	for i := len(r) / 4; i < len(r)*3/4; i++ {
+		s := -1.0
+		switch {
+		case strings.ContainsRune(".!?。！？", r[i]):
+			s = 3
+		case strings.ContainsRune(",;:、-", r[i]):
+			s = 2
+		case r[i] == ' ':
+			s = 1
+		}
+		if s > 0 {
+			d := float64(i-len(r)/2) / float64(len(r))
+			if s -= max(d, -d) * 4; s > score {
+				best, score = i+1, s
+			}
+		}
+	}
+	mid := c.Start + (c.End-c.Start)*float64(best)/float64(len(r))
+	a := Cue{c.Start, mid, strings.TrimSpace(string(r[:best]))}
+	b := Cue{mid, c.End, strings.TrimSpace(string(r[best:]))}
+	return append(split(a), split(b)...)
+}
+
+func (t *Track) srt() string {
+	var all []Cue
+	same := 0
+	for i, c := range t.cues {
+		if i > 0 && c.Text == t.cues[i-1].Text && c.Start-t.cues[i-1].End < 2 {
+			if same++; same >= 2 { // the engine is stuck in a loop
+				continue
+			}
+		} else {
+			same = 0
+		}
+		all = append(all, split(c)...)
+	}
+	var b strings.Builder
+	for i, c := range all {
+		// Stay long enough to read, but never into the next one.
+		read := min(1+float64(len([]rune(c.Text)))/22, 5)
+		end := max(c.End+0.3, c.Start+read)
+		if i+1 < len(all) && end > all[i+1].Start-0.04 {
+			end = max(all[i+1].Start-0.04, c.Start+0.2)
+		}
+		fmt.Fprintf(&b, "%d\n%s --> %s\n%s\n\n", i+1, stamp(c.Start), stamp(end), c.Text)
+	}
+	return b.String()
+}
+
+func (t *Track) write(path string) error { return os.WriteFile(path, []byte(t.srt()), 0o644) }
+
+// Sound descriptions such as [Music] or (applause) are not speech.
+var notSpeech = regexp.MustCompile(`^\s*([\[(（【♪*].*[\])）】♪*]|[♪\s.…]*)\s*$`)
+
+func cleanText(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	switch strings.ToLower(strings.Trim(s, " .!。！")) { // invented by the engine over music, never really said
+	case "thank you for watching", "thanks for watching", "please subscribe", "please subscribe to my channel", "ご視聴ありがとうございました", "チャンネル登録お願いします", "subtitles by the amara.org community":
+		return ""
+	}
+	if notSpeech.MatchString(s) {
+		return ""
+	}
+	return s
+}

@@ -1,0 +1,37 @@
+name: Build Yume
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq glslc nsis cmake unzip
+          source scripts/versions.sh && pip install --break-system-packages "ziglang==$ZIG"
+      - run: (cd desktop && go vet . && GOOS=windows go vet .)
+      - run: scripts/build-windows.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: Yume-Windows, path: dist/Yume-Setup.exe }
+  mac:
+    name: Mac (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-15 }
+          - { arch: x86_64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - run: scripts/build-mac.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "Yume-Mac-${{ matrix.arch }}", path: dist/*.dmg }

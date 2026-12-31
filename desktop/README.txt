@@ -1,0 +1,52 @@
+YUME - video and IPTV player that writes subtitles from speech
+
+START
+Windows 10/11: run Yume-Setup.exe. If Windows shows a blue warning,
+  choose "More info", then "Run anyway" (the app is not signed with a paid certificate).
+Intel Mac, macOS 15 or newer: open the .dmg, drag Yume to Applications, then run this once in Terminal:
+  xattr -dr com.apple.quarantine /Applications/Yume.app
+  and open Yume. (macOS blocks apps without a paid Apple certificate until you do this.)
+
+USE
+Drop a video on the window, or press O. Paste a YouTube link, IPTV playlist (M3U) or stream link with U.
+Right-click or M opens the menu. C: channels, Page Up/Down: change channel.
+Space: pause, F: fullscreen, arrows: seek, 9/0: volume, S: screenshot, Q: quit.
+
+YOUTUBE
+Press U and paste the link. The first time, Yume downloads two free helpers from their official pages
+(yt-dlp and Deno, about 68 MB). If YouTube changes something, Yume fetches the newest yt-dlp by itself.
+
+SUBTITLES
+Speech is recognised on your own computer. Nothing is uploaded.
+Default: any language, translated to English. Shift+A changes language, translation and quality.
+Subtitles are made ahead of the picture, and the picture waits if it gets too close. Press Space to go on
+without waiting. Finished subtitles are remembered, so opening a video again is instant.
+Automatic quality starts with a 252 MB model, checks once how fast your graphics card and processor are,
+and fetches a better 514 MB model in the background if your computer can keep up.
+If a video has its own English subtitles, those are used; press A for AI subtitles instead.
+Translation goes into English only. A turns AI subtitles on or off, Ctrl+S saves them as .srt.
+
+PICTURE (menu > Picture)
+4:3 programmes play on an old television, seen from under a kotatsu. Other shapes get a soft glow instead of black bars.
+K: room or larger picture, Z: zoom to fill the screen, Black bars that are part of the video itself
+are found and taken off after a few seconds; Shift+C switches that by hand.
+
+PERFORMANCE (menu > Performance)
+Automatic fits Yume to the computer: Light on battery, with little memory or on an older processor, otherwise
+Balanced. It measures your graphics card and processor and picks the model and engine that suit them.
+Subtitles are made a while ahead (4 minutes on Light, 15 on Balanced), then the engine rests.
+Maximum uses the best model your computer can manage and prepares the whole video.
+If the picture ever stutters, Yume drops the room and the glow by itself.
+
+THEMES (menu > Theme)
+Automatic uses the rakugo theatre for samurai and jidaigeki titles, and Yume for the rest.
+It goes by file, folder, channel and group names. Greetings can be switched off there.
+"Use my own start picture" puts a PNG or JPG of yours on the start screen instead of the maiko.
+
+SETTINGS
+Windows: %LocalAppData%\Yume      Mac: ~/Library/Application Support/Yume
+Put your own mpv options in player/user.conf there. log.txt helps if something goes wrong.
+Works on 64-bit processors from about 2009 on; 4 GB of memory is enough for the lighter models.
+
+Yume uses mpv 0.42.0 (GPL, source: https://github.com/mpv-player/mpv), whisper.cpp 1.9.6 (MIT)
+and Silero VAD (MIT). See the licenses folder.
