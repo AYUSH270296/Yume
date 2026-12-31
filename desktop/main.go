@@ -265,6 +265,7 @@ func main() {
 	}
 	gone := make(chan struct{})
 	go func() { cmd.Wait(); close(gone) }()
+	go brandWindow(cmd.Process.Pid, gone)
 	for i := 0; a.mpv == nil; i++ {
 		if c, err := dialIPC(pipe); err == nil {
 			a.mpv = newMPV(c)

@@ -91,3 +91,5 @@ func onBattery() bool {
 	out, _ := exec.Command("pmset", "-g", "batt").Output()
 	return strings.Contains(string(out), "Battery Power")
 }
+
+func brandWindow(int, <-chan struct{}) {}

@@ -135,3 +135,43 @@ func onBattery() bool {
 	ok, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetSystemPowerStatus").Call(uintptr(unsafe.Pointer(&s)))
 	return ok != 0 && s.line == 0
 }
+
+// brandWindow gives the player's window Yume's own icon, in its title bar and in the taskbar.
+func brandWindow(pid int, gone <-chan struct{}) {
+	user := windows.NewLazySystemDLL("user32.dll")
+	find, owner, send, metric, load := user.NewProc("FindWindowExW"), user.NewProc("GetWindowThreadProcessId"), user.NewProc("SendMessageW"), user.NewProc("GetSystemMetrics"), user.NewProc("LoadImageW")
+	module, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetModuleHandleW").Call(0)
+	icon := func(cx, cy uintptr) uintptr {
+		w, _, _ := metric.Call(cx)
+		h, _, _ := metric.Call(cy)
+		i, _, _ := load.Call(module, 1, 1, w, h, 0) // resource 1 of Yume.exe, as an icon
+		return i
+	}
+	large, small := icon(11, 12), icon(49, 50)
+	if large == 0 || small == 0 {
+		return
+	}
+	class, _ := syscall.UTF16PtrFromString("mpv")
+	done := map[uintptr]bool{} // the player may open a new window later
+	for wait := 100 * time.Millisecond; ; {
+		var w uintptr
+		for i := 0; i < 50; i++ {
+			if w, _, _ = find.Call(0, w, uintptr(unsafe.Pointer(class)), 0); w == 0 {
+				break
+			}
+			var p uint32
+			owner.Call(w, uintptr(unsafe.Pointer(&p)))
+			if int(p) == pid && !done[w] {
+				done[w] = true
+				send.Call(w, 0x80, 1, large) // WM_SETICON
+				send.Call(w, 0x80, 0, small)
+				wait = 3 * time.Second
+			}
+		}
+		select {
+		case <-gone:
+			return
+		case <-time.After(wait):
+		}
+	}
+}
