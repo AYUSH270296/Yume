@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -34,7 +33,6 @@ func (a *App) gateLoop() {
 		a.mu.Unlock()
 		if !playing {
 			a.hold("")
-			a.pace(1)
 			continue
 		}
 		var tracks []mpvTrack
@@ -54,10 +52,9 @@ func (a *App) gateLoop() {
 		finished := !network && dur > 0 && covered >= dur-0.5
 		a.refreshSubs(tracks, lead < 3 || finished)
 		if flow && audio && !other {
-			a.flow(pos, lead, finished, network)
+			a.flow(lead, pos, finished)
 			continue
 		}
-		a.pace(1)
 		if !wait || !audio || other {
 			a.hold("")
 			continue
@@ -93,8 +90,8 @@ func (a *App) gateLoop() {
 
 // flow is the usual way: one short start, and then the video never stops for subtitles again. Files can be
 // listened to far ahead, and live channels start a little behind, so there is a reserve nobody notices.
-// When it shrinks, the video runs a few percent slower for a while.
-func (a *App) flow(pos, lead float64, finished, network bool) {
+// The speed is never touched: the eye sees that as dropped frames.
+func (a *App) flow(lead, pos float64, finished bool) {
 	a.mu.Lock()
 	jumped := pos-a.flowPos > 5 || a.flowPos-pos > 5
 	a.flowPos = pos
@@ -122,34 +119,6 @@ func (a *App) flow(pos, lead float64, finished, network bool) {
 		return
 	}
 	a.hold("")
-	room := 1.0 // how much further behind live television may fall
-	if network {
-		room = 45 - (a.mpv.num("demuxer-cache-time") - pos)
-	}
-	if lead < 3 && room > 0 && !finished {
-		a.pace(0.94)
-	} else if lead > 9 || room < -5 || finished {
-		a.pace(1)
-	}
-}
-
-// pace changes the speed a little, unless the viewer has chosen a speed. Voices keep their pitch.
-func (a *App) pace(to float64) {
-	a.mu.Lock()
-	was := a.speed
-	a.mu.Unlock()
-	if was == 0 {
-		was = 1
-	}
-	if was == to {
-		return
-	}
-	if now := a.mpv.num("speed"); math.Abs(now-was) < 0.001 {
-		a.mpv.call("set_property", "speed", to)
-	}
-	a.mu.Lock()
-	a.speed = to
-	a.mu.Unlock()
 }
 
 // catchUp shows a line that was ready only after it was said, as live captions on television do.

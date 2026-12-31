@@ -204,17 +204,17 @@ final class Subtitler: ObservableObject {
         var new = on ? track.text(at: t) : ""
         if new.isEmpty, on, Date() < lateUntil { new = late }
         if new != text { text = new }
-        if wait { player.pace(1); gate(t) } else { flow(t) }
+        if wait { gate(t) } else { flow(t) }
     }
 
     /// One short start, then no more pauses. Files can be listened to far ahead, and a live channel hands over its last half minute
-    /// at once, so there is a reserve nobody notices. When it shrinks, the video runs a little slower for a while.
+    /// at once, so there is a reserve nobody notices. The speed is never touched: the eye sees that as dropped frames.
     private func flow(_ t: Double) {
         if player.relay != nil { bufferEnd = player.liveEnd; bufferComplete = false }
         let jumped = abs(t - before) > 5
         before = t
         let ready = models.main != nil || models.quick != nil
-        guard on, active, !player.fast, ready || models.hasUsable, player.ownTrack == nil else { release(); player.pace(1); return }
+        guard on, active, !player.fast, ready || models.hasUsable, player.ownTrack == nil else { release(); return }
         guard !player.audioTracks.isEmpty else { return }
         let next = track.next(t), lead = next - t
         let finished = !player.live && player.duration > 0 && next >= player.duration - 0.5
@@ -223,10 +223,7 @@ final class Subtitler: ObservableObject {
             if lead >= 2 || finished { flowing = true; release(); return }
             if !holding, player.wantsToPlay { holding = true; heldSince = Date(); player.hold(true); note = patience ? "Starting…" : nil }
             if holding, Date().timeIntervalSince(heldSince) > (!patience ? 4 : ready ? 9 : 14) { flowing = true; release() }
-            return
         }
-        let room = player.live ? 45 - (bufferEnd - t) : 1
-        if lead < 3, room > 0, !finished { player.pace(0.94) } else if lead > 9 || room < -5 || finished { player.pace(1) }
     }
 
     /// A line that is ready only after it was said still appears, as live captions on television do.
@@ -341,6 +338,8 @@ final class Subtitler: ObservableObject {
             let took = Date().timeIntervalSince(began)
             Log.write(String(format: "piece %.1f-%.1f at %.1f with %@: %d lines in %.1f s, heat %d", p.from, p.to, player.time, engine.choice.name, cues.count, took, ProcessInfo.processInfo.thermalState.rawValue))
             if Log.testing { cues.forEach { Log.write("  \($0.text)") } } // never for real videos
+            // The picture comes first: when frames are dropped, take breaks.
+            if player.strained, track.next(player.time) - player.time > 8 { try? await Task.sleep(for: .seconds(min(took, 6))) }
             if pace.rest > 0, track.next(player.time) - player.time > 25 { try? await Task.sleep(for: .seconds(took * pace.rest)) }
             if Int(p.from / 120) != Int(p.to / 120) { remember() }
             return true

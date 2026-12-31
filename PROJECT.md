@@ -69,4 +69,4 @@ What that means in practice: much of the testing happens in simulated surroundin
 | mpv | Plays the video |
 | whisper.cpp | Turns speech into text, as a separate program |
 
-A video is cut into pieces of up to 28 seconds. Each is made louder if needed, checked for speech, and given to Whisper. A cut-off sentence at the end is left for the next piece. If the picture gets close to the last finished subtitle, it runs a few percent slower for a while. A line that is still late appears as soon as it is ready.
+A video is cut into pieces of up to 28 seconds. Each is made louder if needed, checked for speech, and given to Whisper. A cut-off sentence at the end is left for the next piece. The video does not wait. A line that is late appears as soon as it is ready.

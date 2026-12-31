@@ -140,7 +140,6 @@ type App struct {
 	flowing      bool    // the video has started and does not stop for subtitles again
 	flowShort    bool    // the next start follows a jump
 	flowPos      float64 // where the video was a moment ago
-	speed        float64 // set by pace
 	track        Track
 	current      piece
 	cancel       context.CancelFunc
