@@ -101,6 +101,17 @@ final class Player: ObservableObject {
 
     // MARK: Apple's player
 
+    /// How bright a frame is, 0 to 255. Tells a black picture from none.
+    private static func light(_ f: CVPixelBuffer) -> Int {
+        CVPixelBufferLockBaseAddress(f, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(f, .readOnly) }
+        guard let d = CVPixelBufferGetBaseAddress(f) else { return -1 }
+        let w = CVPixelBufferGetWidth(f), h = CVPixelBufferGetHeight(f), row = CVPixelBufferGetBytesPerRow(f)
+        var sum = 0, n = 0
+        for y in stride(from: 0, to: h, by: 8) { for x in stride(from: 0, to: w, by: 8) { sum += Int(d.load(fromByteOffset: y * row + x * 4 + 1, as: UInt8.self)); n += 1 } }
+        return n > 0 ? sum / n : -1
+    }
+
     private func openApple(_ new: Item, simple: Bool) {
         usesApple = true
         direct = simple
@@ -157,7 +168,8 @@ final class Player: ObservableObject {
         if saved > 20 && relay == nil { await p.seek(to: CMTime(seconds: saved - 3, preferredTimescale: 600)) }
         apply()
         if direct, url.isFileURL { Task { [weak self] in await self?.glance(at: new, url) } }
-        var idle = 0, tick = 0, looks = 0, missing = 0
+        var idle = 0, tick = 0, looks = 0, missing = 0, hidden = 0
+        let breaks = CommandLine.arguments.contains("-break-apple") // only for the check: does the change to mpv work in the middle of a video?
         while !Task.isCancelled {
             try await Task.sleep(for: .milliseconds(100))
             tick += 1
@@ -183,8 +195,13 @@ final class Player: ObservableObject {
                 missing += 1
                 if missing > 5 { throw Failure("there is no picture") }
             }
+            // The picture can arrive and still not be shown. Then the other player has to do it.
+            if smooth, p.timeControlStatus == .playing, !buffering { hidden = l.isReadyForDisplay ? 0 : hidden + 1 }
+            if hidden == 1 || hidden == 60 { Log.write("the picture is not shown yet") }
+            if hidden > 100 { throw Failure("the picture arrives but is not shown") }
+            if breaks, tick > 80 { throw Failure("broken on purpose") }
             if let f = copy {
-                if looks == 0 { Log.write("picture \(Int(media.presentationSize.width))x\(Int(media.presentationSize.height)) arrives") }
+                if looks == 0 { Log.write("picture \(Int(media.presentationSize.width))x\(Int(media.presentationSize.height)) arrives, \(l.isReadyForDisplay ? "shown" : "not shown"), layer \(Int(l.frame.width))x\(Int(l.frame.height)), light \(Self.light(f))") }
                 looks += 1
                 let found: Bars? = await Task.detached(priority: .utility) {
                     CVPixelBufferLockBaseAddress(f, .readOnly)

@@ -93,6 +93,10 @@ for how in auto mpv; do
   xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player $how -tube http://127.0.0.1:8125/tube.m3u8; sleep 70; for i in 1 2; do shot "tube-$how-$i"; sleep 3; done; echo "== tube-$how"; cat "$DOCS/log.txt" | tee "$OUT/tube-$how.txt"
   grep -qE "piece .*[1-9][0-9]* lines" "$OUT/tube-$how.txt" || { echo "No subtitles were made for tube-$how."; BAD=1; }
 done
+# Apple's player gives up in the middle of a video: mpv must take over with sound and picture.
+xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -break-apple -pair http://127.0.0.1:8125/pic.mp4 http://127.0.0.1:8125/snd.mp4; sleep 32; shot change; echo "== change"; cat "$DOCS/log.txt"
+L=$(ffmpeg -hide_banner -i "$OUT/change.png" -vf "crop=iw/3:ih/3,signalstats,metadata=print" -f null - 2>&1 | sed -n 's/.*YAVG=//p' | head -1); echo "light after the change: $L"
+[ "${L%%.*}" -gt 30 ] || { echo "The screen stays black when mpv takes over."; BAD=1; }
 kill $RANGES || true
 grep -q "picture 480x360 arrives" "$OUT/tube-auto.txt" && ! grep -q "using mpv" "$OUT/tube-auto.txt" || { echo "The stream for Apple devices did not play with Apple's player."; BAD=1; }
 grep -q "picture 480x360 arrives" "$OUT/pair-auto.txt" && ! grep -q "using mpv" "$OUT/pair-auto.txt" || { echo "Separate picture and sound did not play with Apple's player."; BAD=1; }
