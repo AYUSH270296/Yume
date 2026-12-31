@@ -23,6 +23,7 @@ shot() { # also a small preview in the build log, for people who cannot download
 }
 xcrun simctl launch "$ID" $APP -small; sleep 8; shot start
 for i in $(seq 1 120); do grep -q "works on" "$DOCS/log.txt" && break; sleep 5; done
+alive() { case "$(xcrun simctl spawn "$ID" launchctl list)" in *"$APP"*) return 0;; *) return 1;; esac; } # no pipe into grep -q, that gives false alarms
 stuck() { # the app is there but does nothing: show what its main thread waits for
   P=$(pgrep -x Yume | head -1); [ -n "$P" ] || return 0
   echo "STUCK"; sample "$P" 2 -mayDie 2>/dev/null | awk '/Thread_/{n++} n>=1 && n<=30' | grep -vE "^ *[0-9]+ start_wqthread" | cut -c1-170 | head -260 | sed 's/^/STUCK /'
@@ -33,7 +34,7 @@ play() { # clip name, more options
   grep -q "piece .* lines" "$DOCS/log.txt" || stuck
   for i in 1 2 3; do sleep 2; shot "$1$i"; done
   cat "$DOCS/log.txt" | tee "$OUT/$1.txt"
-  xcrun simctl spawn "$ID" launchctl list | grep -q "$APP" || { echo "The app closed by itself with $1."; BAD=1; }
+  alive || { echo "The app closed by itself with $1."; BAD=1; }
   grep -qE "piece .*[1-9][0-9]* lines" "$OUT/$1.txt" || { echo "No subtitles were made for $1."; BAD=1; }
 }
 cp "$DOCS/wide.mp4" "$DOCS/wide"; cp "$DOCS/old.mp4" "$DOCS/old"; cp "$DOCS/wide.mp4" "$DOCS/Samurai night"; cp "$DOCS/wide.mp4" "$DOCS/Late nsfw show"
@@ -82,18 +83,7 @@ xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player au
 # Picture and sound as two files, the way YouTube sends them, in the shape of an old programme.
 ffmpeg -loglevel error -y -i "$W/old.mp4" -an -c:v libx264 -g 120 -pix_fmt yuv420p -vf scale=480:360 -movflags +dash+global_sidx+frag_keyframe "$W/pic.mp4"
 ffmpeg -loglevel error -y -i "$W/old.mp4" -vn -c:a aac -movflags +dash+global_sidx -frag_duration 10000000 "$W/snd.mp4"
-cat > "$W/ranges.py" <<'PY'
-import http.server, os, re, sys
-class H(http.server.BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
-    def log_message(self, *a): pass
-    def do_GET(self):
-        d = open(os.path.join(sys.argv[1], os.path.basename(self.path)), "rb").read(); m = re.match(r"bytes=(\d+)-(\d+)", self.headers.get("Range", "")); n = len(d)
-        a, b = (int(m[1]), min(int(m[2]), n - 1)) if m else (0, n - 1)
-        self.send_response(206 if m else 200); self.send_header("Content-Range", f"bytes {a}-{b}/{n}"); self.send_header("Content-Length", str(b - a + 1)); self.end_headers(); self.wfile.write(d[a:b + 1])
-http.server.ThreadingHTTPServer(("127.0.0.1", 8125), H).serve_forever()
-PY
-python3 "$W/ranges.py" "$W" & RANGES=$!
+python3 "$ROOT/scripts/ranges.py" "$W" & RANGES=$!
 for how in auto mpv; do
   xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player $how -pair http://127.0.0.1:8125/pic.mp4 http://127.0.0.1:8125/snd.mp4; sleep 70; for i in 1 2; do shot "pair-$how-$i"; sleep 3; done; echo "== pair-$how"; cat "$DOCS/log.txt" | tee "$OUT/pair-$how.txt"
   grep -qE "piece .*[1-9][0-9]* lines" "$OUT/pair-$how.txt" || { echo "No subtitles were made for pair-$how."; BAD=1; }
@@ -116,7 +106,6 @@ for f in h["frames"][:16]: print("CRASH  ", d["usedImages"][f["imageIndex"]].get
 PY
   mv "$f" "$OUT/"; done
 }
-alive() { xcrun simctl spawn "$ID" launchctl list | grep -q "$APP"; }
 # An old programme inside a widescreen video belongs in the television.
 cp "$DOCS/bars.mp4" "$DOCS/bars"
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo bars.mp4; sleep 45; shot bars-apple; cat "$DOCS/log.txt"; grep -q "black bars: 12" "$DOCS/log.txt" || { echo "The black bars were not found."; BAD=1; }

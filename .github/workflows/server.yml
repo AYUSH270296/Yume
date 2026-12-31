@@ -1,0 +1,14 @@
+name: Server of the iPhone app
+on:
+  push: { branches: [main], paths: ["ios/Yume/LocalServer.swift", "ios/Yume/Dash.swift", "scripts/check-server.*", "scripts/ranges.py"] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "server-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  server:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v ffmpeg || brew install --quiet ffmpeg
+      - run: scripts/check-server.sh
