@@ -456,7 +456,7 @@ final class Subtitler: ObservableObject {
     // MARK: Remembering
 
     private struct Saved: Codable { var rank: Int; var track: Track; var language: String?; var version: Int? }
-    private static let version = 2 // the first ones kept some lines on the screen far too long
+    private static let version = 3 // older ones kept lines too long, and had lost what is sung
     private static let folder = URL.applicationSupportDirectory.appending(path: "subtitles")
     private var memory: URL? {
         guard let item, !item.fromBuffer else { return nil }
