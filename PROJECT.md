@@ -49,6 +49,7 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [ ] Training a model of our own, only if the test shows that nothing existing is good enough
 
 **Ideas for later**
+- [ ] The Yume icon on the player window and in the taskbar, instead of mpv's own
 - [ ] The computer makes the subtitles, the phone only plays them
 
 ## What it will probably never be
