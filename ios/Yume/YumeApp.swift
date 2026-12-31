@@ -84,6 +84,7 @@ struct RootView: View {
         if a.contains("-light") { home.models.get(.light) }
         if a.contains("-best") { home.models.get(.best) }
         if a.contains("-landscape"), let w = UIApplication.shared.connectedScenes.first as? UIWindowScene { w.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) }
+        if let i = a.firstIndex(of: "-link"), a.count > i + 1 { return home.open(link: a[i + 1]) }
         guard let i = a.firstIndex(of: "-demo"), a.count > i + 1 else { return }
         home.open(file: URL.documentsDirectory.appending(path: a[i + 1]))
     }

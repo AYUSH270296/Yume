@@ -7,7 +7,7 @@ struct Channel: Codable, Identifiable, Hashable {
         var h: [String: String] = [:]
         if !agent.isEmpty { h["User-Agent"] = agent }
         if !referrer.isEmpty { h["Referer"] = referrer }
-        return Item(title: name, url: url, key: "stream:" + url, headers: h)
+        return Item(title: name, group: group, url: url, key: "stream:" + url, headers: h)
     }
 }
 

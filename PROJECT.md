@@ -38,7 +38,7 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [ ] Works in short bursts, then rests, and slows down when iOS reports that the phone is getting warm
 - [x] An unsigned IPA built here, for installing with AltStore, SideStore or Sideloadly
 - [ ] Tried on a real iPhone, for speed and above all for heat
-- [ ] The rakugo theatre, which so far exists only on the computer
+- [x] The rakugo theatre, greetings and the cheeky visitor
 
 **Accuracy** (see [accuracy](accuracy))
 - [x] A repeatable test on Japanese speech: clean, fast, and with music and a crowd

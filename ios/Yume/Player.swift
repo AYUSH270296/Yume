@@ -7,6 +7,7 @@ import YouTubeKit
 struct Item: Identifiable, Equatable {
     var id: String { key }
     var title: String
+    var group = ""             // of an IPTV channel
     var url: String
     var audio: String? = nil      // YouTube sends sound and picture separately
     var key: String               // recognises the video next time
@@ -42,11 +43,13 @@ final class Player: ObservableObject {
     private var ticker: DispatchSourceTimer?
     private var holding = false
     private var background = false
-    private(set) var ended = false
+    @Published private(set) var ended = false
+    /// The theatre is in front of the picture.
+    var covered = false { didSet { if covered != oldValue { apply() } } }
 
     func open(_ new: Item) {
         close()
-        problem = nil; time = 0; duration = 0; aspect = 0; buffering = true; wantsToPlay = true; holding = false; ended = false; audioTracks = []; subtitleTracks = []; ownText = ""; ownTrack = nil; fill = false
+        problem = nil; time = 0; duration = 0; aspect = 0; buffering = true; wantsToPlay = true; holding = false; ended = false; covered = false; audioTracks = []; subtitleTracks = []; ownText = ""; ownTrack = nil; fill = false
         let layer = VideoLayer() // a new one each time, the old player may still be drawing on its own
         self.layer = layer
         if let u = new.scoped { _ = u.startAccessingSecurityScopedResource() }
@@ -108,7 +111,7 @@ final class Player: ObservableObject {
                 if self.duration != length { self.duration = length }
                 if abs(self.aspect - shape) > 0.01, shape > 0 { self.aspect = shape }
                 if self.buffering != waits { self.buffering = waits }
-                self.ended = eof
+                if self.ended != eof { self.ended = eof }
                 if let sounds, sounds != self.audioTracks { self.audioTracks = sounds }
                 if let subs, subs != self.subtitleTracks { self.subtitleTracks = subs }
                 if self.ownText != own { self.ownText = own }
@@ -136,7 +139,7 @@ final class Player: ObservableObject {
 
     private func send(_ args: String...) { mpv?.command(args, wait: false) }
     private func apply() {
-        send("set", "pause", wantsToPlay && !holding && !background ? "no" : "yes")
+        send("set", "pause", wantsToPlay && !holding && !covered && !background ? "no" : "yes")
         UIApplication.shared.isIdleTimerDisabled = wantsToPlay && item != nil
     }
 

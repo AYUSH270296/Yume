@@ -256,7 +256,7 @@ final class Subtitler: ObservableObject {
             done = track.done
             let took = Date().timeIntervalSince(began)
             Log.write(String(format: "piece %.1f-%.1f at %.1f with %@: %d lines in %.1f s, heat %d", p.from, p.to, player.time, engine.choice.name, cues.count, took, ProcessInfo.processInfo.thermalState.rawValue))
-            if CommandLine.arguments.contains("-demo") { cues.forEach { Log.write("  \($0.text)") } } // never for real videos
+            if !Set(CommandLine.arguments).isDisjoint(with: ["-demo", "-link"]) { cues.forEach { Log.write("  \($0.text)") } } // never for real videos
             if pace.rest > 0, track.next(player.time) - player.time > 25 { try? await Task.sleep(for: .seconds(took * pace.rest)) }
             if Int(p.from / 120) != Int(p.to / 120) { remember() }
             return true

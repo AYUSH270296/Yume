@@ -11,6 +11,12 @@ struct PlayerView: View {
     @State private var menu = false
     @AppStorage("room") private var room = true
     @AppStorage("subs.size") private var size = 1.0
+    @AppStorage("visitors") private var visitors = true
+    @State private var guest: Guest?
+    @State private var scene: TheatreView.Scene?
+    @State private var greeted = false
+    @State private var actor = Int.random(in: 0 ..< 6)
+    private var period: Bool { visitors && player.item.map(Shows.isPeriod) == true }
 
     // The glass of the television, as parts of the picture of the room.
     private let glass = CGRect(x: 0.232, y: 0.055, width: 0.480, height: 0.640)
@@ -32,14 +38,34 @@ struct PlayerView: View {
             .contentShape(.rect)
             .onTapGesture(count: 2) { p in player.skip(p.x < g.size.width / 2 ? -10 : 10) }
             .onTapGesture { show(!controls) }
+            .overlay { if let guest { GuestView(guest: guest) { self.guest = nil } } }
             .overlay { if controls || player.problem != nil { panel(g) } }
         }
         .ignoresSafeArea()
         .statusBarHidden()
         .persistentSystemOverlays(controls ? .automatic : .hidden)
         .background(.black)
-        .onAppear { show(true) }
-        .sheet(isPresented: $menu) { OptionsView(player: player, subs: subs, models: models, room: $room, size: $size).presentationDetents([.medium, .large]) }
+        .overlay { if let scene { TheatreView(scene: scene, actor: actor) { leave(scene) }.id(scene) } }
+        .onAppear {
+            show(true)
+            if period { scene = .begin; player.covered = true }
+        }
+        .onChange(of: player.audioTracks.isEmpty) { _, none in // the video has opened
+            guard !none, !greeted, visitors, !period, let item = player.item else { return }
+            greeted = true
+            Task { try? await Task.sleep(for: .seconds(1)); guest = Shows.guest(for: item, duration: player.duration) }
+        }
+        .onChange(of: player.ended) { _, end in
+            guard end, visitors else { return }
+            if period { scene = .end } else { guest = .hostess(2) }
+        }
+        .sheet(isPresented: $menu) { OptionsView(player: player, subs: subs, models: models, room: $room, visitors: $visitors, size: $size).presentationDetents([.medium, .large]) }
+    }
+
+    private func leave(_ s: TheatreView.Scene) {
+        guard scene == s else { return }
+        scene = nil
+        if s == .leave { home.close() } else { player.covered = false }
     }
 
     private func roomHeight(_ s: CGSize) -> CGFloat { max(s.width * 9 / 16, s.height) }
@@ -84,7 +110,7 @@ struct PlayerView: View {
     private func panel(_ g: GeometryProxy) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 18) {
-                button("xmark", "Close") { home.close() }
+                button("xmark", "Close") { if period && !player.ended && player.problem == nil { player.covered = true; scene = .leave } else { home.close() } }
                 Text(player.item?.title ?? "").font(.system(.headline, design: .serif)).lineLimit(1)
                 Spacer()
                 button(player.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", "Fill the screen") { player.fill.toggle(); show(true) }
@@ -146,6 +172,7 @@ struct OptionsView: View {
     @ObservedObject var subs: Subtitler
     @ObservedObject var models: Models
     @Binding var room: Bool
+    @Binding var visitors: Bool
     @Binding var size: Double
     @State private var choose = false
     @Environment(\.dismiss) private var dismiss
@@ -176,6 +203,7 @@ struct OptionsView: View {
                 Section {
                     Picker("Effort", selection: $subs.power) { ForEach(Power.allCases, id: \.self) { Text($0.name).tag($0) } }
                     Toggle("Old television for 4:3 shows", isOn: $room)
+                    Toggle("Theatre, greetings and cheeky visitor", isOn: $visitors)
                 } header: { Text("Phone") } footer: { Text("Yume works ahead in short bursts and then rests. It slows down when the phone gets warm or is in Low Power Mode.") }
             }
             .navigationTitle(player.item?.title ?? "").navigationBarTitleDisplayMode(.inline)

@@ -27,9 +27,17 @@ play() { # clip name, more options
   cat "$DOCS/log.txt" | tee "$OUT/$1.txt"
   grep -qE "piece .*[1-9][0-9]* lines" "$OUT/$1.txt" || { echo "No subtitles were made for $1."; exit 1; }
 }
-cp "$DOCS/wide.mp4" "$DOCS/wide"; cp "$DOCS/old.mp4" "$DOCS/old"
+cp "$DOCS/wide.mp4" "$DOCS/wide"; cp "$DOCS/old.mp4" "$DOCS/old"; cp "$DOCS/wide.mp4" "$DOCS/Samurai night"; cp "$DOCS/wide.mp4" "$DOCS/Late nsfw show"
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape; sleep 5; shot startwide
 play wide; play old -landscape
+xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Samurai night"; sleep 3; shot theatre
+xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Late nsfw show"; for i in 1 2 3 4; do sleep 1.5; shot "cheeky$i"; done
+# Television: a live stream with somebody talking over music.
+mkdir -p "$W/tv"; ffmpeg -loglevel error -y -i "$W/ja.aiff" -f lavfi -i "aevalsrc='0.10*(sin(2*PI*220*t)+sin(2*PI*277*t)+sin(2*PI*330*t))*(0.4+0.6*exp(-5*mod(t,0.5)))':d=20" -filter_complex "[0]apad=whole_dur=20[a];[a][1]amix=2:normalize=0" -ac 2 "$W/show.wav"
+(cd "$W/tv" && python3 -m http.server 8123 >/dev/null 2>&1) & WEB=$!
+(cd "$W/tv" && exec ffmpeg -loglevel error -re -stream_loop -1 -i ../show.wav -re -loop 1 -framerate 24 -i "$ROOT/desktop/assets/scene.jpg" -vf scale=1280:720 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 48 -c:a aac -f hls -hls_time 6 -hls_list_size 6 -hls_flags delete_segments live.m3u8) & TV=$!
+sleep 40; xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -link http://127.0.0.1:8123/live.m3u8; sleep 100; shot live; cat "$DOCS/log.txt" | tee "$OUT/live.txt"; kill $TV $WEB || true
+grep -qE "piece .*[1-9][0-9]* lines" "$OUT/live.txt" || { echo "No subtitles were made for live television."; exit 1; }
 # The big model is meant for the Neural Engine, which the simulator does not have, so here it is very slow.
 xcrun simctl launch --terminate-running-process "$ID" $APP -best
 for i in $(seq 1 120); do grep -q "large.*ready in" "$DOCS/log.txt" && break; sleep 5; done

@@ -35,9 +35,7 @@ Yume has opinions about what you watch. It only reads the title, it tells nobody
 - **Everything else** gets a polite *"Good evening, dear! Enjoy your show."* Long films come with a reminder about tea and snacks.
 - **Anything in 4:3** is moved to the old television in the kotatsu room. The persimmons are not for eating.
 
-Family visiting? Both the cheeky visitor and the little greetings can be switched off in the look menu. She will understand. Titles are all she has to go by, so she sometimes blushes at a perfectly innocent film, and sometimes misses a guilty one.
-
-*These manners exist on Windows and Mac so far. The iPhone app only has the television.*
+Family visiting? Both the cheeky visitor and the little greetings can be switched off in the look menu (on the iPhone, under the subtitle button). She will understand. Titles are all she has to go by, so she sometimes blushes at a perfectly innocent film, and sometimes misses a guilty one.
 
 ## Please read this before you install
 
