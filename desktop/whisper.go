@@ -362,7 +362,7 @@ func (w *Whisper) transcribe(ctx context.Context, wav []byte, lang string, trans
 	for _, s := range out.Segments {
 		// Nobody speaks 45 letters a second: the engine sometimes repeats a sentence in a tiny gap.
 		tooFast := s.End-s.Start < 1 && float64(len([]rune(s.Text))) > 45*(s.End-s.Start)+10
-		if !detector && (s.Confidence < -1 || s.Silence > 0.6) { // a guess rather than something heard
+		if !detector && (s.Confidence < -1 || s.Silence > 0.6 && s.Confidence < -0.7) { // a guess rather than something heard
 			continue
 		}
 		if t := cleanText(s.Text); t != "" && !tooFast {

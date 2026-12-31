@@ -99,7 +99,7 @@ func (a *App) plan() (p piece, ok bool) {
 			switch lead := p.from - pos; {
 			case lead < 3: // somebody is waiting for the words: a short piece brings them sooner
 				long, least = 10, 5
-			case lead > a.cost*1.3+3: // more context means better subtitles
+			case lead > a.cost*1.8+4: // more context means better subtitles
 				least = liveLong
 			}
 			p.to = min(p.from+long, r.End)
@@ -209,14 +209,16 @@ func (a *App) run(ctx context.Context, w *Whisper, p piece, lang string, transla
 	}
 	began := time.Now()
 	loud := wavFile(level(pcm))
-	cues, err := w.transcribe(ctx, loud, lang, translate, true)
-	if err == nil && len(cues) == 0 && !quiet(pcm) { // the detector misses voices over music, as in a concert or show
+	// The voice detector knows talking, not singing: from a song it may leave half a second. So music goes in whole.
+	music := isMusic(pcm)
+	cues, err := w.transcribe(ctx, loud, lang, translate, !music)
+	if err == nil && len(cues) == 0 && !music && !quiet(pcm) { // the detector also misses voices over music, as in a show
 		cues, err = w.transcribe(ctx, loud, lang, translate, false)
 	}
 	if err != nil {
 		return span{}, nil, 0, err
 	}
-	music, first := isMusic(pcm), time.Since(began).Seconds()
+	first := time.Since(began).Seconds()
 	for i := range cues {
 		cues[i] = settle(cues[i], pcm, music)
 	}

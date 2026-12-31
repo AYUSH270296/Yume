@@ -221,9 +221,15 @@ final class Subtitler: ObservableObject {
         let finished = !player.live && player.duration > 0 && next >= player.duration - 0.5
         if jumped, flowing, lead < 1 { flowing = false; patience = false } // a jump is a new start, but a shorter one
         if !flowing {
-            if lead >= 2 || finished { flowing = true; release(); return }
+            // Television has to start far enough behind to listen, translate and still be in time. Without that, every line is late.
+            let costs = [models.main, models.quick].compactMap { $0?.cost }, cost = costs.first { $0 <= 9 } ?? costs.min() ?? 3
+            let room = !player.live || bufferComplete || bufferEnd - t >= min(12 + cost * 1.8, 22)
+            if (lead >= 2 && room) || finished {
+                if player.live { Log.write(String(format: "start %.0f s behind live, %.1f s of lines ready", bufferEnd - t, lead)) }
+                flowing = true; release(); return
+            }
             if !holding, player.wantsToPlay { holding = true; heldSince = Date(); player.hold(true); note = patience ? "Starting…" : nil }
-            if holding, Date().timeIntervalSince(heldSince) > (!patience ? 4 : ready ? 9 : 14) { flowing = true; release() }
+            if holding, Date().timeIntervalSince(heldSince) > (!patience ? 4 : ready && !player.live ? 9 : 14) { flowing = true; release() }
         }
     }
 
@@ -313,7 +319,7 @@ final class Subtitler: ObservableObject {
         do {
             let x = try await samples(item, p)
             guard !Task.isCancelled, self.item == item else { return false }
-            let (found, complete) = try await recognise(x, engine, hurry: engine.choice.rank <= ModelChoice.small.rank, lead: p.from - player.time)
+            let (found, complete) = try await recognise(x, engine, hurry: engine.choice.rank <= ModelChoice.small.rank || lead < engine.cost * 2.5 + 3, lead: p.from - player.time)
             guard !Task.isCancelled, self.item == item else { return false }
             if engine.nonsense >= 3, await !engine.stillWorks() { models.putAside(engine); return false }
             var cues = found.map { Cue(start: $0.start + p.from, end: $0.end + p.from, text: $0.text) }
@@ -337,6 +343,7 @@ final class Subtitler: ObservableObject {
             madeWith = max(madeWith, engine.choice.rank)
             done = track.done
             let took = Date().timeIntervalSince(began)
+            if p.to < player.time { Log.write(String(format: "  late by %.1f s, cost %.1f", player.time - p.from, engine.cost)) }
             Log.write(String(format: "piece %.1f-%.1f at %.1f with %@: %d lines in %.1f s, heat %d", p.from, p.to, player.time, engine.choice.name, cues.count, took, ProcessInfo.processInfo.thermalState.rawValue))
             if Log.testing { cues.forEach { Log.write(String(format: "  [%.1f-%.1f] ", $0.start, $0.end) + $0.text) } } // never for real videos
             // The picture comes first: when frames are dropped, take breaks.
@@ -424,7 +431,7 @@ final class Subtitler: ObservableObject {
     }
 
     /// How much new sound a live piece needs. Longer pieces give better subtitles, when there is time.
-    private func least(_ lead: Double) -> Double { track.done.isEmpty ? 4 : lead < 4 ? 5 : lead > (models.main?.cost ?? 3) * 1.3 + 3 ? min(20, longest) : min(8, longest) }
+    private func least(_ lead: Double) -> Double { track.done.isEmpty ? 4 : lead < 4 ? 5 : lead > (models.main?.cost ?? 3) * 1.8 + 4 ? min(20, longest) : min(8, longest) }
 
     /// When somebody is waiting for the words, a short piece brings them sooner.
     private func most(_ lead: Double) -> Double { min(lead < 3 ? 10 : 28, longest) }

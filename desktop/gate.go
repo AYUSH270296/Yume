@@ -52,7 +52,11 @@ func (a *App) gateLoop() {
 		finished := !network && dur > 0 && covered >= dur-0.5
 		a.refreshSubs(tracks, lead < 3 || finished)
 		if flow && audio && !other {
-			a.flow(lead, pos, finished)
+			room := true
+			if network { // television has to start far enough behind to listen, translate and still be in time
+				room = a.mpv.num("demuxer-cache-time")-pos >= min(liveMin+cost*1.8+4, 22)
+			}
+			a.flow(lead, pos, room, finished)
 			continue
 		}
 		if !wait || !audio || other {
@@ -91,7 +95,7 @@ func (a *App) gateLoop() {
 // flow is the usual way: one short start, and then the video never stops for subtitles again. Files can be
 // listened to far ahead, and live channels start a little behind, so there is a reserve nobody notices.
 // The speed is never touched: the eye sees that as dropped frames.
-func (a *App) flow(lead, pos float64, finished bool) {
+func (a *App) flow(lead, pos float64, room, finished bool) {
 	a.mu.Lock()
 	jumped := pos-a.flowPos > 5 || a.flowPos-pos > 5
 	a.flowPos = pos
@@ -101,14 +105,14 @@ func (a *App) flow(lead, pos float64, finished bool) {
 	if a.nowait { // the viewer pressed play
 		a.flowing = true
 	}
-	flowing, holding, since, limit := a.flowing, a.holding, time.Since(a.holdFrom), 12*time.Second
+	flowing, holding, since, limit := a.flowing, a.holding, time.Since(a.holdFrom), 14*time.Second
 	if a.flowShort {
 		limit = 5 * time.Second
 	}
 	a.mu.Unlock()
 	if !flowing {
 		switch {
-		case lead >= 2 || finished || (holding && since > limit):
+		case lead >= 2 && room || finished || (holding && since > limit):
 			a.mu.Lock()
 			a.flowing = true
 			a.mu.Unlock()
