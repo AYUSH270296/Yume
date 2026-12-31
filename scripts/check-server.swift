@@ -15,7 +15,7 @@ func run(_ tool: String, _ args: [String]) {
     try? p.run(); p.waitUntilExit(); print("->", tool, p.terminationStatus)
 }
 run("curl", ["-sS", "-i", base + "main.m3u8"])
-run("curl", ["-sS", "-i", "-m", "5", "-r", "0-31", "--output", "-", base + "picture.mp4"])
+run("curl", ["-sS", "-D", "-", "-m", "5", "-r", "100-131", "-o", "part.mp4", base + "picture.mp4"])
 run("curl", ["-sS", "-m", "10", "-D", "-", "-o", "whole.mp4", base + "picture"])
 run("curl", ["-sS", "-m", "10", "-D", "-", "-H", "Range: bytes=0-", "-o", "ranged.mp4", base + "picture", "-f", "null", "-"])
 run("ffmpeg", ["-hide_banner", "-t", "1", "-i", base + "picture", "-f", "null", "-"])

@@ -41,13 +41,14 @@ final class LocalServer: @unchecked Sendable {
 
     private func reply(_ c: NWConnection, _ request: String) async -> Bool {
         func send(_ d: Data) async -> Bool { await withCheckedContinuation { k in c.send(content: d, completion: .contentProcessed { k.resume(returning: $0 == nil) }) } }
-        let words = request.prefix { $0 != "\r" }.split(separator: " "), path = words.count > 1 ? String(words[1]) : ""
+        let lines = request.components(separatedBy: "\r\n") // to Swift these two are one character, so never look for one of them alone
+        let words = lines[0].split(separator: " "), path = words.count > 1 ? String(words[1]) : ""
         guard path.hasPrefix("/\(secret)/"), let s = await answer(String(path.dropFirst(secret.count + 2).prefix { $0 != "?" })) else {
             return await send(Data("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".utf8))
         }
         var from = 0, to = s.size, status = "200 OK", more = ""
-        if let r = request.range(of: #"(?i)\nrange: *bytes=\d+-\d*"#, options: .regularExpression) {
-            let v = request[r].split(separator: "=").last!.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
+        if let line = lines.first(where: { $0.range(of: #"^range: *bytes=\d+-\d*$"#, options: [.regularExpression, .caseInsensitive]) != nil }) {
+            let v = line.split(separator: "=").last!.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
             from = v[0] ?? 0
             if v.count > 1, let b = v[1] { to = min(b + 1, s.size) }
             guard from < s.size, from < to else { return await send(Data("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */\(s.size)\r\nContent-Length: 0\r\n\r\n".utf8)) }
