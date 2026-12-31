@@ -41,7 +41,6 @@ enum Shows {
 }
 
 /// Pixel art with several pictures below each other in one file.
-@MainActor
 struct Sprites {
     let frames: [Image], size: CGSize
     init(_ file: String, _ w: Int, _ h: Int) {
