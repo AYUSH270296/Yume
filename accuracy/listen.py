@@ -1,4 +1,5 @@
-"""Runs one Whisper model over the test recordings. Usage: listen.py ggml-model.bin translate|transcribe output.json"""
+"""Runs one Whisper model over the test recordings. Usage: listen.py model translate|transcribe output.json
+A model is a file from ggerganov/whisper.cpp, or owner/repository:part-of-the-file-name."""
 import csv, json, pathlib, subprocess, sys, tarfile, time, urllib.request
 import numpy as np, soundfile as sf
 
@@ -55,7 +56,13 @@ def prepare():
 
 model, task, out = sys.argv[1:]
 items = prepare()
-path = get(f"{HF}/ggerganov/whisper.cpp/resolve/main/{model}", model)
+if ":" in model:
+    repo, part = model.split(":")
+    files = [f["rfilename"] for f in json.load(urllib.request.urlopen(f"{HF}/api/models/{repo}"))["siblings"] if f["rfilename"].endswith(".bin")]
+    print("files:", files)
+    file = min((f for f in files if part.lower() in f.lower()), key=len)
+    path = get(f"{HF}/{repo}/resolve/main/{file}", file.replace("/", "-")); model = file.split("/")[-1]
+else: path = get(f"{HF}/ggerganov/whisper.cpp/resolve/main/{model}", model)
 began = time.time()
 subprocess.run(["work/whisper.cpp/build/bin/whisper-cli", "-m", str(path), "-l", "ja", "-t", "4", "-bs", "1", "-bo", "1", "-nt", "-np", "-otxt"]
                + (["-tr"] if task == "translate" else []) + [str(work / i["file"]) for i in items], check=True, stdout=subprocess.DEVNULL)
