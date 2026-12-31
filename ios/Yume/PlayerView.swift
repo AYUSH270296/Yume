@@ -23,7 +23,7 @@ struct PlayerView: View {
 
     var body: some View {
         GeometryReader { g in
-            let inRoom = room && player.aspect > 1 && player.aspect < 1.5 && g.size.width > g.size.height && !player.fill
+            let inRoom = room && player.shape > 1 && player.shape < 1.5 && g.size.width > g.size.height && !player.fill
             let place = inRoom ? glassFrame(g.size) : CGRect(origin: .zero, size: g.size)
             ZStack(alignment: .topLeading) {
                 Color.black
@@ -31,7 +31,9 @@ struct PlayerView: View {
                     Look.room.resizable().frame(width: g.size.width, height: roomHeight(g.size)).accessibilityHidden(true)
                 }
                 let shape = pictureSize(place.size)
-                VideoView(layer: player.layer).frame(width: shape.width, height: shape.height).frame(width: place.width, height: place.height)
+                VideoView(layer: player.layer) // black bars inside the video lie outside the frame
+                    .frame(width: shape.width / (1 - 2 * player.bars.x), height: shape.height / (1 - 2 * player.bars.y))
+                    .frame(width: shape.width, height: shape.height).clipped().frame(width: place.width, height: place.height)
                     .clipShape(.rect(cornerRadius: inRoom ? place.height * 0.045 : 0)).offset(x: place.minX, y: place.minY)
                 caption(place, g).allowsHitTesting(false)
             }
@@ -75,9 +77,9 @@ struct PlayerView: View {
     }
 
     private func pictureSize(_ s: CGSize) -> CGSize {
-        guard player.aspect > 0, s.height > 0 else { return s }
-        let wide = (player.aspect > s.width / s.height) != player.fill
-        return wide ? CGSize(width: s.width, height: s.width / player.aspect) : CGSize(width: s.height * player.aspect, height: s.height)
+        guard player.shape > 0, s.height > 0 else { return s }
+        let wide = (player.shape > s.width / s.height) != player.fill
+        return wide ? CGSize(width: s.width, height: s.width / player.shape) : CGSize(width: s.height * player.shape, height: s.height)
     }
 
     private func caption(_ place: CGRect, _ g: GeometryProxy) -> some View {
@@ -170,6 +172,7 @@ struct PlayerView: View {
 struct OptionsView: View {
     let home: Home
     @AppStorage("player") private var choice = PlayerChoice.auto
+    @AppStorage("trim") private var trim = true
     @ObservedObject var player: Player
     @ObservedObject var subs: Subtitler
     @ObservedObject var models: Models
@@ -210,6 +213,7 @@ struct OptionsView: View {
                 Section {
                     Picker("Effort", selection: $subs.power) { ForEach(Power.allCases, id: \.self) { Text($0.name).tag($0) } }
                     Toggle("Old television for 4:3 shows", isOn: $room)
+                    Toggle("Remove black bars inside videos", isOn: $trim)
                     Toggle("Theatre, greetings and cheeky visitor", isOn: $visitors)
                 } header: { Text("Phone") } footer: { Text("Yume works ahead in short bursts and then rests. It slows down when the phone gets warm or is in Low Power Mode.") }
             }

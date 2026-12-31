@@ -38,6 +38,10 @@ final class Player: ObservableObject {
     @Published private(set) var aspect = 0.0
     @Published private(set) var audioTracks: [AudioTrack] = []
     @Published private(set) var problem: String?
+    @Published private(set) var bars = Bars()
+    private var seen: [Bars] = []
+    /// The shape of what is worth seeing, without black bars.
+    var shape: Double { aspect * (1 - 2 * bars.x) / (1 - 2 * bars.y) }
     @Published var fill = false // cut off the edges to fill the screen
 
     @Published private(set) var layer: CALayer = VideoLayer()
@@ -66,6 +70,7 @@ final class Player: ObservableObject {
     func open(_ new: Item) {
         close()
         problem = nil; time = 0; duration = 0; aspect = 0; buffering = true; wantsToPlay = true; holding = false; ended = false; covered = false; audioTracks = []; subtitleTracks = []; ownText = ""; ownTrack = nil; fill = false
+        bars = Bars(); seen = []
         usesApple = false; fast = false; direct = false; liveEnd = 0; liveStart = 0
         if let u = new.scoped { _ = u.startAccessingSecurityScopedResource() }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -110,6 +115,8 @@ final class Player: ObservableObject {
         let media = AVPlayerItem(asset: asset)
         media.preferredForwardBufferDuration = relay == nil ? 0 : 6 // the relay already keeps everything
         media.automaticallyPreservesTimeOffsetFromLive = false
+        let frames = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 480, kCVPixelBufferHeightKey as String: 270])
+        media.add(frames)
         let p = AVPlayer(playerItem: media)
         p.automaticallyWaitsToMinimizeStalling = true
         p.preventsDisplaySleepDuringVideoPlayback = false
@@ -140,6 +147,13 @@ final class Player: ObservableObject {
                 if d.isFinite, d != duration { duration = d }
                 let end = d.isFinite && d > 0 && time >= d - 0.15
                 if end != ended { ended = end }
+            }
+            if Self.dueForBars(tick), !buffering, p.timeControlStatus == .playing, let f = frames.copyPixelBuffer(forItemTime: p.currentTime(), itemTimeForDisplay: nil) {
+                noticed(await Task.detached(priority: .utility) {
+                    CVPixelBufferLockBaseAddress(f, .readOnly)
+                    defer { CVPixelBufferUnlockBaseAddress(f, .readOnly) }
+                    return CVPixelBufferGetBaseAddress(f).flatMap { Bars.look($0, width: CVPixelBufferGetWidth(f), height: CVPixelBufferGetHeight(f), stride: CVPixelBufferGetBytesPerRow(f)) }
+                }.value)
             }
             let s = media.presentationSize
             if s.height > 0, abs(aspect - s.width / s.height) > 0.01 { aspect = s.width / s.height }
@@ -205,6 +219,7 @@ final class Player: ObservableObject {
             guard tick % 5 == 1 else { Task { @MainActor in if self?.mpv === m { self?.time = now } }; return }
             let length = m.num("duration"), shape = m.num("video-params/aspect"), waits = m.flag("paused-for-cache") || m.flag("seeking") || m.str("time-pos").isEmpty, eof = m.flag("eof-reached")
             let own = m.str("sub-text")
+            if Player.dueForBars(tick / 10 * 10 + (tick % 10 == 1 ? 0 : 1)), !waits, !quickly { let b = m.bars(); Task { @MainActor in if self?.mpv === m { self?.noticed(b) } } }
             let raw = tick % 20 == 1 ? m.json("track-list") as? [[String: Any]] : nil
             func tracks(_ type: String) -> [AudioTrack]? {
                 raw?.filter { $0["type"] as? String == type }.map { t in
@@ -229,6 +244,16 @@ final class Player: ObservableObject {
         t.resume()
         ticker = t
     }
+
+    /// Collects what single frames show. Only the last few count, so television adapts when the programme changes.
+    private func noticed(_ b: Bars?) {
+        guard let b else { return }
+        seen = (seen + [b]).suffix(5)
+        let new = UserDefaults.standard.object(forKey: "trim") as? Bool == false ? Bars() : Bars.agree(seen)
+        if abs(new.x - bars.x) > 0.006 || abs(new.y - bars.y) > 0.006 { bars = new; Log.write(String(format: "black bars: %.1f%% at the sides, %.1f%% above and below", new.x * 100, new.y * 100)) }
+    }
+    /// Often at first, rarely later.
+    private nonisolated static func dueForBars(_ tick: Int) -> Bool { tick < 300 ? tick % 20 == 10 : tick % 200 == 10 }
 
     private func failed(_ why: String, _ m: MPV) {
         guard mpv === m else { return }

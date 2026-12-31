@@ -11,7 +11,7 @@ say -v Kyoko -o "$W/ja.aiff" "こんばんは。今日はとても寒いです�
 for f in en ja; do echo "voice $f:"; ffmpeg -hide_banner -i "$W/$f.aiff" -af volumedetect -f null - 2>&1 | grep -E "Duration|_volume"; done
 BAD=0
 clip() { ffmpeg -loglevel error -y -loop 1 -i "$ROOT/desktop/assets/scene.jpg" -i "$W/$1.aiff" -vf "$2,fps=24" -af apad -t 45 -c:v libx264 -pix_fmt yuv420p -c:a aac "$W/$3"; }
-clip ja "crop=1080:810:20:10,scale=960:720" old.mp4; clip en "scale=1280:720" wide.mp4
+clip ja "crop=1080:810:20:10,scale=960:720" old.mp4; clip en "scale=1280:720" wide.mp4; clip en "crop=1080:810:20:10,scale=960:720,eq=brightness=0.1,pad=1280:720:160:0" bars.mp4
 ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in k for d in v if d["name"].startswith("iPhone")))')
 xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
 xcrun simctl install "$ID" "$W/Build/Products/Release-iphonesimulator/Yume.app"
@@ -66,4 +66,7 @@ grep -q "open with Apple's player: live" "$OUT/live-hls.txt" && ! grep -q "using
 grep -q "open with Apple's player: live" "$OUT/live-ts.txt" && ! grep -q "using mpv" "$OUT/live-ts.txt" || { echo "TS did not play with Apple's player."; BAD=1; }
 kill $TV $WEB $TS || true
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo wide.mp4; sleep 40; shot apple-file; cat "$DOCS/log.txt"
+# An old programme inside a widescreen video belongs in the television, with either player.
+cp "$DOCS/bars.mp4" "$DOCS/bars"
+for f in bars bars.mp4; do xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo $f; sleep 45; shot "${f/./-}"; cat "$DOCS/log.txt"; grep -q "black bars: 12" "$DOCS/log.txt" || { echo "The black bars in $f were not found."; BAD=1; }; done
 exit $BAD
