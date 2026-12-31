@@ -2,7 +2,7 @@ name: Build the iPhone app
 on:
   push: { branches: [main], paths: ["ios/**", "scripts/build-ios.sh", ".github/workflows/iphone.yml"] }
   workflow_dispatch:
-permissions: { contents: read }
+permissions: { contents: write } # only to place the finished app in the branch iphone-build
 concurrency: { group: "iphone-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   iphone:
@@ -15,3 +15,11 @@ jobs:
       - run: scripts/build-ios.sh
       - uses: actions/upload-artifact@v4
         with: { name: Yume-iPhone, path: dist/Yume.ipa }
+      - name: Place the app where a phone can download it directly
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir out && cp dist/Yume.ipa out/ && cd out && git init -q -b iphone-build
+          printf 'The newest build of the iPhone app, made from commit %s. This branch holds only this file and is replaced with every build.\n' "$GITHUB_SHA" > README.md
+          git add -A && git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Yume.ipa from ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" iphone-build
