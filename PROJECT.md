@@ -45,7 +45,8 @@ What that means in practice: much of the testing happens in simulated surroundin
 **Accuracy** (see [accuracy](accuracy))
 - [x] A repeatable test on Japanese speech: clean, fast, and with music and a crowd
 - [x] Voices over loud music are no longer skipped
-- [ ] Two steps, first Japanese text and then a small translation model, if the test shows it is better
+- [x] Measured: writing down the Japanese first and then translating it is clearly better than Whisper's own translation ([results](accuracy/results.md))
+- [ ] Build these two steps into Yume, on the iPhone and the computer
 - [ ] Training a model of our own, only if the test shows that nothing existing is good enough
 
 **Ideas for later**
