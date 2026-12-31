@@ -63,6 +63,7 @@ final class Player: ObservableObject {
     private var ticker: DispatchSourceTimer?
     private var holding = false
     private var background = false
+    private var rate: Float = 1
     @Published private(set) var ended = false
     /// The theatre is in front of the picture.
     var covered = false { didSet { if covered != oldValue { apply() } } }
@@ -70,7 +71,7 @@ final class Player: ObservableObject {
     func open(_ new: Item) {
         close()
         problem = nil; time = 0; duration = 0; aspect = 0; buffering = true; wantsToPlay = true; holding = false; ended = false; covered = false; audioTracks = []; subtitleTracks = []; ownText = ""; ownTrack = nil; fill = false
-        bars = Bars(); seen = []
+        bars = Bars(); seen = []; rate = 1
         usesApple = false; fast = false; direct = false; liveEnd = 0; liveStart = 0
         if let u = new.scoped { _ = u.startAccessingSecurityScopedResource() }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -115,6 +116,7 @@ final class Player: ObservableObject {
         let media = AVPlayerItem(asset: asset)
         media.preferredForwardBufferDuration = relay == nil ? 0 : 6 // the relay already keeps everything
         media.automaticallyPreservesTimeOffsetFromLive = false
+        media.audioTimePitchAlgorithm = .timeDomain
         let frames = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 480, kCVPixelBufferHeightKey as String: 270])
         media.add(frames)
         let p = AVPlayer(playerItem: media)
@@ -281,7 +283,7 @@ final class Player: ObservableObject {
     private func send(_ args: String...) { mpv?.command(args, wait: false) }
     private func apply() {
         let go = wantsToPlay && !holding && !covered && !background
-        if let apple { if go { apple.play() } else { apple.pause() } }
+        if let apple { if go { apple.defaultRate = rate; apple.play() } else { apple.pause() } }
         send("set", "pause", go ? "no" : "yes")
         UIApplication.shared.isIdleTimerDisabled = wantsToPlay && item != nil
     }
@@ -291,7 +293,22 @@ final class Player: ObservableObject {
         apply()
     }
     /// Pauses until the subtitles are ready, without changing what the viewer asked for.
-    func hold(_ on: Bool) { if on != holding { holding = on; apply() } }
+    func hold(_ on: Bool) {
+        guard on != holding else { return }
+        holding = on
+        if on { held = Date() }
+        Log.write(on ? String(format: "waiting for subtitles at %.1f", time) : String(format: "going on after %.1f s", Date().timeIntervalSince(held)))
+        apply()
+    }
+    private var held = Date()
+    /// Runs a few percent slower or at the normal speed. Voices keep their pitch.
+    func pace(_ r: Float) {
+        guard r != rate else { return }
+        rate = r
+        Log.write(String(format: "speed %.2f at %.1f", r, time))
+        if let apple { apple.defaultRate = r; if apple.rate > 0 { apple.rate = r } }
+        send("set", "speed", "\(r)")
+    }
     func seek(_ t: Double) {
         var t = max(0, duration > 0 ? min(t, duration - 0.5) : t)
         if relay != nil { t = min(max(t, liveStart + 1), max(liveEnd - 3, liveStart + 1)) }

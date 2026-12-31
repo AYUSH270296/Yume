@@ -55,7 +55,7 @@ ffmpeg -loglevel error -y -loop 1 -framerate 24 -i "$ROOT/desktop/assets/scene.j
 python3 "$W/ts.py" "$W/show.mp4" & TS=$!
 sleep 40
 watch() { # name, player, address
-  xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player "$2" -link "$3"; sleep "$4"; shot "$1"; echo "== $1"; cat "$DOCS/log.txt" | tee "$OUT/$1.txt"
+  xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player "$2" -link "$3"; sleep "$4"; for i in 1 2 3; do shot "$1-$i"; sleep 3; done; echo "== $1"; cat "$DOCS/log.txt" | tee "$OUT/$1.txt"
   [ "$2" = fast ] || grep -qE "piece .*[1-9][0-9]* lines" "$OUT/$1.txt" || { echo "No subtitles were made for $1."; BAD=1; }
 }
 watch live-hls auto http://127.0.0.1:8123/live.m3u8 110

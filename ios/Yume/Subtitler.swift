@@ -126,6 +126,8 @@ final class Subtitler: ObservableObject {
     @AppStorage("subs.language") var language = "auto" { didSet { changed(restart: true) } }
     @AppStorage("subs.translate") var translate = true { didSet { changed(restart: true) } }
     @AppStorage("subs.wait") var wait = true { didSet { changed() } }
+    /// Live television normally never stops for subtitles; this brings the pauses back.
+    @AppStorage("live.wait") var liveWait = false { didSet { changed() } }
     @AppStorage("power") var power = Power.auto { didSet { changed() } }
 
     let player: Player, models: Models
@@ -136,6 +138,8 @@ final class Subtitler: ObservableObject {
     private let sound = Sound()
     private var heard: String?          // the language recognised in this video
     private var votes: [String: Double] = [:]
+    private var flowing = false         // live television has started, and does not stop again
+    private var late = "", lateUntil = Date.distantPast
     private var holds = 0               // how often this video had to wait
     private var holding = false, heldSince = Date(), patience = true
     private var working = false         // in a burst, rather than resting
@@ -160,7 +164,7 @@ final class Subtitler: ObservableObject {
     func start(_ item: Item) {
         stop()
         self.item = item
-        patience = true; heard = nil; votes = [:]; holds = 0; working = false; bufferEnd = 0; bufferComplete = false; ownChecked = false
+        patience = true; heard = nil; votes = [:]; holds = 0; flowing = false; late = ""; working = false; bufferEnd = 0; bufferComplete = false; ownChecked = false
         track = Track(); madeWith = 0
         recall()
         done = track.done
@@ -195,9 +199,35 @@ final class Subtitler: ObservableObject {
     private func tick(_ t: Double) {
         guard let item, player.item == item else { return }
         if player.ownTrack != nil { text = player.ownText; release(); return }
-        let new = on ? track.text(at: t) : ""
+        var new = on ? track.text(at: t) : ""
+        if new.isEmpty, on, Date() < lateUntil { new = late }
         if new != text { text = new }
-        gate(t)
+        if player.live && !liveWait { flow(t) } else { player.pace(1); gate(t) }
+    }
+
+    /// Live television: one short start, then no more pauses. A channel hands over its last half minute at once, and playing
+    /// from there gives the time to listen ahead. When that reserve shrinks, the video runs a little slower for a while.
+    private func flow(_ t: Double) {
+        if player.relay != nil { bufferEnd = player.liveEnd; bufferComplete = false }
+        let ready = models.main != nil || models.quick != nil
+        guard on, active, !player.fast, ready || models.hasUsable, player.ownTrack == nil else { release(); player.pace(1); return }
+        guard !player.audioTracks.isEmpty else { return }
+        let lead = track.next(t) - t
+        if !flowing {
+            if !holding { holding = true; heldSince = Date(); player.hold(true); note = "Starting…" }
+            if lead >= 2 || Date().timeIntervalSince(heldSince) > (ready ? 9 : 14) { flowing = true; release() }
+            return
+        }
+        if lead < 3, bufferEnd - t < 45 { player.pace(0.94) } else if lead > 9 || bufferEnd - t > 50 { player.pace(1) }
+    }
+
+    /// A line that is ready only after it was said still appears, as live captions on television do.
+    private func catchUp(_ cues: [Cue]) {
+        let now = player.time
+        let missed = cues.filter { $0.text != "♪" && $0.end + 0.3 < now && $0.end > now - 12 }.suffix(2).map(\.text)
+        guard !missed.isEmpty else { return }
+        late = missed.joined(separator: "\n")
+        lateUntil = Date().addingTimeInterval(min(max(1.8, Double(late.count) / 20), 5))
     }
 
     /// Keeps the picture from overtaking the subtitles, the way a player waits for a slow connection.
@@ -285,6 +315,7 @@ final class Subtitler: ObservableObject {
                 if level(tail) != nil, !isMusic(tail) { span.b = l.end }
             }
             track.add(span, cues)
+            if player.live && !liveWait { catchUp(cues) }
             madeWith = max(madeWith, engine.choice.rank)
             done = track.done
             let took = Date().timeIntervalSince(began)
@@ -331,7 +362,7 @@ final class Subtitler: ObservableObject {
             if let relay = player.relay {
                 let s = await relay.span
                 bufferEnd = s.to; bufferComplete = false
-                let from = max(s.from, track.next(max(s.from, t))), to = min(from + 28, s.to)
+                let from = max(s.from, track.next(max(s.from, t))), to = min(from + most(from - t), s.to)
                 return to - from >= least(from - t) ? Piece(from: from, to: to, live: true) : nil
             }
             let state = try await player.ask { $0.json("demuxer-cache-state") as? [String: Any] ?? [:] }
@@ -339,7 +370,7 @@ final class Subtitler: ObservableObject {
             for r in state["seekable-ranges"] as? [[String: Any]] ?? [] {
                 guard let a = r["start"] as? Double, let b = r["end"] as? Double, t >= a - 1, t <= b + 1 else { continue }
                 bufferEnd = b
-                let from = max(a, track.next(max(a, t))), to = min(from + 28, b), last = bufferComplete && to >= b
+                let from = max(a, track.next(max(a, t))), to = min(from + most(from - t), b), last = bufferComplete && to >= b
                 if to - from >= least(from - t) || (last && to - from > 0.5) { return Piece(from: from, to: to, last: last, live: true) }
             }
             return nil
@@ -357,7 +388,10 @@ final class Subtitler: ObservableObject {
     }
 
     /// How much new sound a live piece needs. Longer pieces give better subtitles, when there is time.
-    private func least(_ lead: Double) -> Double { track.done.isEmpty ? 5 : lead > (models.main?.cost ?? 3) * 1.3 + 3 ? 20 : 8 }
+    private func least(_ lead: Double) -> Double { track.done.isEmpty ? 4 : lead < 4 ? 5 : lead > (models.main?.cost ?? 3) * 1.3 + 3 ? 20 : 8 }
+
+    /// When somebody is waiting for the words, a short piece brings them sooner.
+    private func most(_ lead: Double) -> Double { lead < 3 ? 10 : 28 }
 
     private func samples(_ item: Item, _ p: Piece) async throws -> [Float] {
         let aid = player.audioTracks.first(where: \.selected)?.id ?? 1

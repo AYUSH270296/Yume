@@ -19,7 +19,7 @@ actor Relay {
     private var listener: NWListener?
     private var work: Task<Void, Never>?
     private(set) var problem: String?
-    private var behind = 0.0
+    private var behind = 0.0, raw = false
     private var seen = -1, keys: [URL: Data] = [:]
     /// Our own clock: second 0 of the channel is this moment.
     static let zero = Date(timeIntervalSince1970: 1_700_000_000)
@@ -49,6 +49,7 @@ actor Relay {
             try await follow(String(decoding: text, as: UTF8.self), reply.url ?? source)
         } else if TS.offset(head) != nil {
             bytes.task.cancel()
+            raw = true
             receive()
         } else {
             bytes.task.cancel()
@@ -57,7 +58,7 @@ actor Relay {
         let port = try await serve()
         for _ in 0 ..< 200 { // up to 20 seconds
             if let problem { throw Failure(problem) }
-            if end - (parts.first?.start ?? 0) >= min(behind, 12), parts.count >= 2 { break }
+            if end - (parts.first?.start ?? 0) >= min(behind, raw ? 8 : 12), parts.count >= 2 { break }
             try await Task.sleep(for: .milliseconds(100))
         }
         guard !parts.isEmpty else { throw Failure("nothing arrived") }
