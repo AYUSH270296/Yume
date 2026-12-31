@@ -72,6 +72,8 @@ final class Engine: @unchecked Sendable {
         ("Neural Engine and graphics", ModelComputeOptions(audioEncoderCompute: .cpuAndNeuralEngine, textDecoderCompute: .cpuAndGPU)),
         ("graphics", ModelComputeOptions(audioEncoderCompute: .cpuAndGPU, textDecoderCompute: .cpuAndGPU)),
     ]
+    /// The engine cannot write more than this in one go. Fast dialogue needs shorter pieces.
+    private static let most = 220
     /// Answers in a row that made no sense.
     private(set) var nonsense = 0
 
@@ -140,11 +142,11 @@ final class Engine: @unchecked Sendable {
     }
 
     /// The times returned start at the beginning of the samples. `hurry` takes the first answer, without second tries.
-    func transcribe(_ x: [Float], language: String, translate: Bool, hurry: Bool) async throws -> [Cue] {
+    func transcribe(_ x: [Float], language: String, translate: Bool, hurry: Bool) async throws -> (cues: [Cue], complete: Bool) {
         // Each piece is listened to once (that is what windowClipTime does here). Normally the engine starts again after its last
         // sentence and tries again when it is unsure. Over music that never ends, and takes many times as long.
         let options = DecodingOptions(task: translate && choice.translates ? .translate : .transcribe, language: language, temperatureFallbackCount: hurry ? 0 : 1,
-                                      sampleLength: 200, usePrefillPrompt: true, detectLanguage: false, skipSpecialTokens: true, windowClipTime: 30, suppressBlank: true)
+                                      sampleLength: Self.most, usePrefillPrompt: true, detectLanguage: false, skipSpecialTokens: true, windowClipTime: 30, suppressBlank: true)
         let began = Date()
         let results = try await kit.transcribe(audioArray: x, decodeOptions: options)
         let took = Date().timeIntervalSince(began)
@@ -170,6 +172,8 @@ final class Engine: @unchecked Sendable {
             if cues.suffix(2).filter({ $0.text == text }).count == 2 { continue } // stuck in a loop
             cues += split(Cue(start: a, end: b, text: text))
         }
-        return cues
+        let full = all.flatMap(\.tokens).count >= Self.most - 12
+        if full { Log.write("  more words than fit") }
+        return (cues, !full)
     }
 }

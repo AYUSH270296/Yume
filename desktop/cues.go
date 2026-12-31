@@ -119,6 +119,25 @@ func split(c Cue) []Cue {
 	return append(split(a), split(b)...)
 }
 
+// join puts two lines on the screen together when people talk faster than one can read.
+func join(all []Cue) []Cue {
+	var out []Cue
+	two := false // the last one already holds two lines
+	for _, c := range all {
+		if n := len(out); n > 0 && !two {
+			l := &out[n-1]
+			size := len([]rune(l.Text))
+			need := min(1+float64(size)/20, 4.5)
+			if c.Start-l.Start < need*0.6 && size <= maxCue && len([]rune(c.Text)) <= maxCue && l.Text != c.Text && l.Text != "♪" && c.Text != "♪" {
+				l.Text, l.End, two = l.Text+"\n"+c.Text, max(l.End, c.End), true
+				continue
+			}
+		}
+		out, two = append(out, c), false
+	}
+	return out
+}
+
 func (t *Track) srt() string {
 	var all []Cue
 	same := 0
@@ -136,6 +155,7 @@ func (t *Track) srt() string {
 		all = append(all, t.late)
 		sort.SliceStable(all, func(i, j int) bool { return all[i].Start < all[j].Start })
 	}
+	all = join(all)
 	var b strings.Builder
 	for i, c := range all {
 		// Stay long enough to read, but never into the next one.

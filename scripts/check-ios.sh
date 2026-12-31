@@ -8,7 +8,8 @@ xcodebuild -project Yume.xcodeproj -scheme Yume -configuration Release -sdk ipho
   -derivedDataPath "$W" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO build
 say -o "$W/en.aiff" "Good evening, and welcome to our little theatre. Tonight we will watch a film about a long journey. [[slnc 1500]] The road was cold, but the travellers were never alone. [[slnc 1500]] Please take a seat, and enjoy the show."
 say -v Kyoko -o "$W/ja.aiff" "こんばんは。今日はとても寒いですね。[[slnc 1500]] お茶を飲みませんか。[[slnc 1500]] 明日は友達と一緒に京都へ行きます。" || { echo "No Japanese voice here."; cp "$W/en.aiff" "$W/ja.aiff"; }
-for f in en ja; do echo "voice $f:"; ffmpeg -hide_banner -i "$W/$f.aiff" -af volumedetect -f null - 2>&1 | grep -E "Duration|_volume"; done
+say -v Kyoko -r 330 -o "$W/fast.aiff" "ちょっと待ってください。どこへ行くんですか。もう時間がありませんよ。早くしないと電車が出てしまいます。財布は持ちましたか。鍵はどこですか。昨日テーブルの上に置いたはずです。ああ、ありました。よかった。じゃあ行きましょう。走らないと間に合いません。先生はもう駅に着いたそうです。みんな待っています。お弁当は誰が持っていますか。私が持っています。心配しないでください。雨が降りそうですね。傘を忘れました。大丈夫です。二本あります。"
+for f in en ja fast; do echo "voice $f:"; ffmpeg -hide_banner -i "$W/$f.aiff" -af volumedetect -f null - 2>&1 | grep -E "Duration|_volume"; done
 BAD=0
 clip() { ffmpeg -loglevel error -y -loop 1 -i "$ROOT/desktop/assets/scene.jpg" -i "$W/$1.aiff" -vf "$2,fps=24" -af apad -t 45 -c:v libx264 -pix_fmt yuv420p -c:a aac "$W/$3"; }
 clip ja "crop=1080:810:20:10,scale=960:720" old.mp4; clip en "scale=1280:720" wide.mp4; clip en "crop=1080:810:20:10,scale=960:720,eq=brightness=0.1,pad=1280:720:160:0" bars.mp4
@@ -22,9 +23,14 @@ shot() { # also a small preview in the build log, for people who cannot download
 }
 xcrun simctl launch "$ID" $APP -small; sleep 8; shot start
 for i in $(seq 1 120); do grep -q "works on" "$DOCS/log.txt" && break; sleep 5; done
+stuck() { # the app is there but does nothing: show what its main thread waits for
+  P=$(pgrep -x Yume | head -1); [ -n "$P" ] || return 0
+  echo "STUCK"; sample "$P" 2 -mayDie 2>/dev/null | awk '/Thread_/{n++} n>=1 && n<=30' | grep -vE "^ *[0-9]+ start_wqthread" | cut -c1-170 | head -260 | sed 's/^/STUCK /'
+}
 play() { # clip name, more options
   xcrun simctl launch --terminate-running-process "$ID" $APP -demo "$@"
   for i in $(seq 1 60); do sleep 3; grep -q "piece .* lines" "$DOCS/log.txt" && break; done
+  grep -q "piece .* lines" "$DOCS/log.txt" || stuck
   for i in 1 2 3; do sleep 2; shot "$1$i"; done
   cat "$DOCS/log.txt" | tee "$OUT/$1.txt"
   xcrun simctl spawn "$ID" launchctl list | grep -q "$APP" || { echo "The app closed by itself with $1."; BAD=1; }
@@ -32,9 +38,13 @@ play() { # clip name, more options
 }
 cp "$DOCS/wide.mp4" "$DOCS/wide"; cp "$DOCS/old.mp4" "$DOCS/old"; cp "$DOCS/wide.mp4" "$DOCS/Samurai night"; cp "$DOCS/wide.mp4" "$DOCS/Late nsfw show"
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape; sleep 5; shot startwide
-play wide; play old -landscape
+clip fast "scale=1280:720" fast.mp4; cp "$W/fast.mp4" "$DOCS/fast"
+play wide; play old -landscape; play fast
+echo "fast talk: $(grep -c '^[^ ]*   [^r]' "$OUT/fast.txt") lines of about 20 sentences"
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Samurai night"; sleep 3; shot theatre
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Late nsfw show"; for i in 1 2 3 4; do sleep 1.5; shot "cheeky$i"; done
+# Open and close the player many times: does it ever get stuck?
+for n in 1 2 3 4 5 6 7 8; do xcrun simctl launch --terminate-running-process "$ID" $APP $([ $((n % 2)) = 0 ] && echo -landscape) -demo old; sleep 25; grep -q "works on" "$DOCS/log.txt" && echo "start $n ok" || { echo "start $n STUCK"; stuck; BAD=1; }; done
 # Television: a live stream with somebody talking over music.
 mkdir -p "$W/tv"; ffmpeg -loglevel error -y -i "$W/ja.aiff" -f lavfi -i "aevalsrc='0.10*(sin(2*PI*220*t)+sin(2*PI*277*t)+sin(2*PI*330*t))*(0.4+0.6*exp(-5*mod(t,0.5)))':d=20" -filter_complex "[0]apad=whole_dur=20[a];[a][1]amix=2:normalize=0" -ac 2 "$W/show.wav"
 (cd "$W/tv" && python3 -m http.server 8123 >/dev/null 2>&1) & WEB=$!
@@ -84,6 +94,4 @@ alive() { xcrun simctl spawn "$ID" launchctl list | grep -q "$APP"; }
 cp "$DOCS/bars.mp4" "$DOCS/bars"
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo bars.mp4; sleep 45; shot bars-apple; cat "$DOCS/log.txt"; grep -q "black bars: 12" "$DOCS/log.txt" || { echo "The black bars were not found."; BAD=1; }
 alive || { echo "The app closed by itself with bars.mp4."; BAD=1; }
-# Two things that are switched off until this shows that they are safe.
-for t in -try-bars -try-deinterlace; do xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player mpv -demo bars $t; sleep 30; shot "mpv$t"; alive && echo "TRY $t works" || echo "TRY $t closes the app"; crashes; done
 exit $BAD

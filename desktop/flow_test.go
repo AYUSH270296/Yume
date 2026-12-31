@@ -21,3 +21,17 @@ func TestLateLine(t *testing.T) {
 		t.Error("showed an old line")
 	}
 }
+
+func TestFastTalk(t *testing.T) {
+	var tr Track
+	tr.add(span{0, 20}, []Cue{{1, 1.6, "What are you doing here?"}, {1.7, 2.4, "Nothing at all, I promise."}, {2.5, 3.2, "Then leave at once!"}, {10, 12, "Silence at last."}})
+	s := tr.srt()
+	if !strings.Contains(s, "What are you doing here?\nNothing at all, I promise.") || strings.Count(s, "-->") != 3 {
+		t.Error("fast lines should be joined in pairs:\n" + s)
+	}
+	for _, line := range []string{"Then leave at once!", "Silence at last."} {
+		if strings.Count(s, line) != 1 {
+			t.Error("lost: " + line)
+		}
+	}
+}

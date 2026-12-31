@@ -141,6 +141,7 @@ final class Subtitler: ObservableObject {
     private var before = 0.0            // where the video was a moment ago
     private var listening: Int?         // the sound track the subtitles are made from
     private var late = "", lateUntil = Date.distantPast
+    private var longest = 28.0          // shorter while people talk fast
     private var holds = 0               // how often this video had to wait
     private var holding = false, heldSince = Date(), patience = true
     private var working = false         // in a burst, rather than resting
@@ -165,7 +166,7 @@ final class Subtitler: ObservableObject {
     func start(_ item: Item) {
         stop()
         self.item = item
-        patience = true; heard = nil; votes = [:]; holds = 0; flowing = false; late = ""; before = 0; listening = nil; working = false; bufferEnd = 0; bufferComplete = false; ownChecked = false
+        patience = true; heard = nil; votes = [:]; holds = 0; longest = 28; flowing = false; late = ""; before = 0; listening = nil; working = false; bufferEnd = 0; bufferComplete = false; ownChecked = false
         track = Track(); madeWith = 0
         recall()
         done = track.done
@@ -231,10 +232,10 @@ final class Subtitler: ObservableObject {
     /// A line that is ready only after it was said still appears, as live captions on television do.
     private func catchUp(_ cues: [Cue]) {
         let now = player.time
-        let missed = cues.filter { $0.text != "♪" && $0.end + 0.3 < now && $0.end > now - 12 }.suffix(2).map(\.text)
+        let missed = cues.filter { $0.text != "♪" && $0.end + 0.3 < now && $0.end > now - 12 }.suffix(3).map(\.text)
         guard !missed.isEmpty else { return }
         late = missed.joined(separator: "\n")
-        lateUntil = Date().addingTimeInterval(min(max(1.8, Double(late.count) / 20), 5))
+        lateUntil = Date().addingTimeInterval(min(max(1.8, Double(late.count) / 20), 6))
     }
 
     /// Keeps the picture from overtaking the subtitles, the way a player waits for a slow connection.
@@ -314,18 +315,25 @@ final class Subtitler: ObservableObject {
         do {
             let x = try await samples(item, p)
             guard !Task.isCancelled, self.item == item else { return false }
-            let found = try await recognise(x, engine, hurry: engine.choice.rank <= ModelChoice.small.rank)
+            let (found, complete) = try await recognise(x, engine, hurry: engine.choice.rank <= ModelChoice.small.rank)
             guard !Task.isCancelled, self.item == item else { return false }
             if engine.nonsense >= 3, await !engine.stillWorks() { models.putAside(engine); return false }
             var cues = found.map { Cue(start: $0.start + p.from, end: $0.end + p.from, text: $0.text) }
             var span = Span(a: p.from, b: p.to)
-            // The last sentence may be cut off. Leave it for the next piece, which starts there.
-            if !p.last, cues.count > 1, let l = cues.last, l.end > p.to - 1, l.start > p.from + 4 { span.b = l.start; cues.removeLast() }
-            // When the engine stopped early although people go on talking, the next piece starts right there.
-            else if lead > 25, let l = cues.last, l.end < p.to - 6, l.end > p.from + 8 {
-                let tail = Array(x.suffix(Int((p.to - l.end) * Double(rate))))
-                if level(tail) != nil, !isMusic(tail) { span.b = l.end }
+            let short = p.to - (cues.last?.end ?? p.to)
+            if !complete, let l = cues.last, l.start > p.from + 2 {
+                // Too many words for one go: the next piece starts with the last sentence, and pieces get shorter for a while.
+                span.b = l.start; cues.removeLast()
+                longest = max(9, min(longest, p.to - p.from) * 0.6)
+            } else if !p.last, cues.count > 1, let l = cues.last, l.end > p.to - 1, l.start > p.from + 4 {
+                // The last sentence may be cut off. Leave it for the next piece, which starts there.
+                span.b = l.start; cues.removeLast()
+            } else if short > 3.5, lead > 5, let l = cues.last, l.end > p.from + 4 {
+                // The engine stopped early although somebody still talks: go on right there.
+                let tail = x.suffix(Int(short * Double(rate)))
+                if voice(tail) > voice(x[...]) * 0.6, !isMusic(Array(tail)) { span.b = l.end }
             }
+            if complete { longest = min(28, longest * 1.15) }
             track.add(span, cues)
             if !wait { catchUp(cues) }
             madeWith = max(madeWith, engine.choice.rank)
@@ -342,8 +350,8 @@ final class Subtitler: ObservableObject {
         }
     }
 
-    private func recognise(_ x: [Float], _ e: Engine, hurry: Bool) async throws -> [Cue] {
-        guard let (loud, music) = await Self.prepare(x) else { return [] }
+    private func recognise(_ x: [Float], _ e: Engine, hurry: Bool) async throws -> ([Cue], Bool) {
+        guard let (loud, music) = await Self.prepare(x) else { return ([], true) }
         var said = language == "auto" ? heard : language
         // A video with several sound tracks usually says which language each one is.
         if said == nil, let tag = player.audioTracks.first(where: \.selected)?.lang, !tag.isEmpty,
@@ -355,8 +363,8 @@ final class Subtitler: ObservableObject {
             if let best, best.value > 1.4 { heard = best.key; Log.write("language: \(best.key)") }
             said = best?.key ?? guess.code
         }
-        let cues = try await e.transcribe(loud, language: said ?? "ja", translate: translate, hurry: hurry)
-        return cues.isEmpty && music ? [Cue(start: 0.2, end: 5, text: "♪")] : cues
+        let (cues, complete) = try await e.transcribe(loud, language: said ?? "ja", translate: translate, hurry: hurry)
+        return (cues.isEmpty && music ? [Cue(start: 0.2, end: 5, text: "♪")] : cues, complete)
     }
 
     private nonisolated static func prepare(_ x: [Float]) async -> ([Float], Bool)? {
@@ -395,7 +403,7 @@ final class Subtitler: ObservableObject {
         if lead > pace.ahead { working = false } else if lead < pace.resume { working = true }
         guard working else { return nil } // far enough ahead: rest, and stay cool
         let soon = abs(from - t) < Track.gap
-        var p = Piece(from: from, to: min(from + (soon ? 15 : 28), end), soon: soon)
+        var p = Piece(from: from, to: min(from + min(soon ? 15 : 28, longest), end), soon: soon)
         p.last = p.to >= end
         let l = track.limit(from + Track.gap, p.to)
         if l < p.to { p.to = l; p.last = true }
@@ -403,10 +411,10 @@ final class Subtitler: ObservableObject {
     }
 
     /// How much new sound a live piece needs. Longer pieces give better subtitles, when there is time.
-    private func least(_ lead: Double) -> Double { track.done.isEmpty ? 4 : lead < 4 ? 5 : lead > (models.main?.cost ?? 3) * 1.3 + 3 ? 20 : 8 }
+    private func least(_ lead: Double) -> Double { track.done.isEmpty ? 4 : lead < 4 ? 5 : lead > (models.main?.cost ?? 3) * 1.3 + 3 ? min(20, longest) : min(8, longest) }
 
     /// When somebody is waiting for the words, a short piece brings them sooner.
-    private func most(_ lead: Double) -> Double { lead < 3 ? 10 : 28 }
+    private func most(_ lead: Double) -> Double { min(lead < 3 ? 10 : 28, longest) }
 
     private func samples(_ item: Item, _ p: Piece) async throws -> [Float] {
         let aid = player.audioTracks.first(where: \.selected)?.id ?? 1

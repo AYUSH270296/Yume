@@ -20,6 +20,12 @@ func level(_ x: [Float]) -> [Float]? {
     return x.map { tanhf($0 * gain) }
 }
 
+/// Roughly how loud the talking is.
+func voice(_ x: ArraySlice<Float>) -> Float {
+    let loud = loudness(x, rate / 4)
+    return loud.isEmpty ? 0 : loud[loud.count * 85 / 100]
+}
+
 /// True for sound without the little gaps that talking always has.
 func isMusic(_ x: [Float]) -> Bool {
     let loud = loudness(x[...], rate / 5)

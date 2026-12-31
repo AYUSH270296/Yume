@@ -200,8 +200,7 @@ final class Player: ObservableObject {
         var options = [("config", "no"), ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("hwdec", "videotoolbox"), ("profile", "fast"),
                        ("keepaspect", "no"), ("osd-level", "0"), ("sid", "no"), ("sub-auto", "no"), ("idle", "yes"), ("keep-open", "yes"),
                        ("user-agent", new.headers["User-Agent"] ?? agent), ("cache", "yes"), ("demuxer-max-bytes", "96MiB"), ("demuxer-max-back-bytes", "48MiB"),
-                       ("demuxer-readahead-secs", "60"), ("network-timeout", "30"), ("cache-pause-initial", new.isLocal ? "no" : "yes"), ("cache-pause-wait", "3"), ("vd-lavc-dr", "yes"), ("audio-channels", "stereo")]
-        if CommandLine.arguments.contains("-try-deinterlace") { options.append(("deinterlace", "auto")) } // crashed or not? only for the check
+                       ("demuxer-readahead-secs", "60"), ("network-timeout", "30"), ("cache-pause-initial", new.isLocal ? "no" : "yes"), ("cache-pause-wait", "3"), ("vd-lavc-dr", "yes"), ("audio-channels", "stereo"), ("deinterlace", "auto")]
         if quickly { options += [("profile", "low-latency"), ("cache", "no"), ("demuxer-readahead-secs", "0.5"), ("audio-buffer", "0.15")] }
         if let r = new.headers["Referer"] { options.append(("referrer", r)) }
         let saved = UserDefaults.standard.double(forKey: "at.\(new.key)")

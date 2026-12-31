@@ -31,12 +31,16 @@ struct Track: Codable {
     /// Where the next finished part begins after `pos`.
     func limit(_ pos: Double, _ end: Double) -> Double { done.first { $0.a > pos && $0.a < end }?.a ?? end }
 
-    /// What to show now. A line stays long enough to read, but never into the next one.
+    /// How long a line has to stay to be read.
+    static func reading(_ text: String) -> Double { min(1 + Double(text.count) / 20, 4.5) }
+
+    /// What to show now. When people talk fast, the line before stays above the new one until it can have been read.
     func text(at t: Double) -> String {
         guard let i = cues.lastIndex(where: { $0.start <= t }) else { return "" }
         let c = cues[i]
-        let end = max(c.end + 0.3, c.start + min(1 + Double(c.text.count) / 22, 5))
-        return t < end ? c.text : ""
+        guard t < max(c.end + 0.3, c.start + Track.reading(c.text)) else { return "" }
+        if i > 0, case let b = cues[i - 1], t < b.start + Track.reading(b.text), b.text != c.text, b.text != "♪", c.text != "♪" { return b.text + "\n" + c.text }
+        return c.text
     }
 
     var srt: String {
