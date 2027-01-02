@@ -22,11 +22,12 @@ jobs:
   place:
     if: inputs.what != 'checks'
     runs-on: ubuntu-24.04
-    strategy: { matrix: { include: [{ name: Yume-Mac-x86_64, branch: mac-build }, { name: Yume-Windows, branch: windows-build }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ name: Yume-Mac-x86_64, branch: mac-build }, { name: Yume-Windows, branch: windows-build }, { name: Yume-iPhone, branch: iphone-build }] } }
     env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", NAME: "${{ matrix.name }}", BRANCH: "${{ inputs.what == 'try' && 'try-' || '' }}${{ matrix.branch }}" }
     steps:
       - run: |
-          mkdir out && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "$NAME" -D out && cd out && ls -la
+          mkdir out && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "$NAME" -D out || { echo "That run has no $NAME"; exit 0; }
+          cd out && ls -la
           [ ! -f Yume-2-Setup.exe ] || cp Yume-2-Setup.exe Yume-Setup.exe # older links keep working
           git init -q -b "$BRANCH" && printf '%s, from run %s. This branch holds only this file and is replaced every time.\n' "$NAME" "$RUN" > README.md
           git add -A && git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "$NAME"
