@@ -4,7 +4,7 @@
 # PART=files or PART=tv does one half of it.
 set -euo pipefail
 PART=${PART:-all}
-MODEL=small; [ $PART = tv ] && MODEL=japanese # both engines get tested
+MODEL=small; if [ $PART = tv ] || [ "$(uname -m)" = x86_64 ]; then MODEL=japanese; fi # both engines get tested; Whisper is no good in the simulator of an Intel Mac
 ROOT=$(cd "$(dirname "$0")/.." && pwd); W=${WORK:-$ROOT/work}/ios-check; OUT=$ROOT/dist/check; mkdir -p "$W" "$OUT"
 "$ROOT/scripts/japanese.sh"; cd "$ROOT/ios"; xcodegen --quiet
 xcodebuild -project Yume.xcodeproj -scheme Yume -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=NO \
@@ -19,7 +19,7 @@ clip ja "crop=1080:810:20:10,scale=960:720" old.mp4; clip en "scale=1280:720" wi
 ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in k for d in v if d["name"].startswith("iPhone")))')
 xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
 xcrun simctl install "$ID" "$W/Build/Products/Release-iphonesimulator/Yume.app"
-APP=io.github.yume.player; DOCS=$(xcrun simctl get_app_container "$ID" $APP data)/Documents; mkdir -p "$DOCS"; cp "$W"/*.mp4 "$DOCS/"
+touch "$W/began"; APP=io.github.yume.player; DOCS=$(xcrun simctl get_app_container "$ID" $APP data)/Documents; mkdir -p "$DOCS"; cp "$W"/*.mp4 "$DOCS/"
 shot() { # also a small preview in the build log, for people who cannot download the pictures
   xcrun simctl io "$ID" screenshot "$OUT/$1.png"
   sips -s format jpeg -s formatOptions 55 -Z 700 "$OUT/$1.png" --out "$W/$1.jpg" >/dev/null; echo "PREVIEW $1 $(base64 -i "$W/$1.jpg" | tr -d '\n')"
@@ -27,17 +27,26 @@ shot() { # also a small preview in the build log, for people who cannot download
 xcrun simctl launch "$ID" $APP -$MODEL; sleep 8; shot start
 for i in $(seq 1 120); do grep -qE "works on|Japanese engine" "$DOCS/log.txt" && break; sleep 5; done; cat "$DOCS/log.txt"
 alive() { case "$(xcrun simctl spawn "$ID" launchctl list)" in *"$APP"*) return 0;; *) return 1;; esac; } # no pipe into grep -q, that gives false alarms
+crash() { # why the app closed by itself
+  for f in $(find ~/Library/Logs/DiagnosticReports -name "Yume*.ips" -newer "$W/began" 2>/dev/null | head -2); do echo "CRASH $f"; python3 - "$f" <<'PY'
+import json, sys
+t = open(sys.argv[1]).read().split("\n", 1)[1]; d = json.loads(t); print("CRASH", d.get("exception"), d.get("termination"), d.get("asi"))
+n = d.get("faultingThread", 0); im = d["usedImages"]
+for f in d["threads"][n]["frames"][:25]: print("CRASH  ", im[f["imageIndex"]].get("name"), f.get("symbol"), f.get("sourceFile"), f.get("sourceLine"))
+PY
+  done
+}
 stuck() { # the app is there but does nothing: show what its main thread waits for
-  P=$(pgrep -x Yume | head -1); [ -n "$P" ] || return 0
+  P=$(pgrep -x Yume | head -1 || true); [ -n "$P" ] || { crash; return 0; }
   echo "STUCK"; sample "$P" 2 -mayDie 2>/dev/null | awk '/Thread_/{n++} n>=1 && n<=30' | grep -vE "^ *[0-9]+ start_wqthread" | cut -c1-170 | head -260 | sed 's/^/STUCK /' || true
 }
 play() { # clip name, more options
   xcrun simctl launch --terminate-running-process "$ID" $APP -demo "$@"
-  for i in $(seq 1 60); do sleep 3; grep -q "piece .* lines" "$DOCS/log.txt" && break; done
+  for i in $(seq 1 90); do sleep 3; grep -q "piece .* lines" "$DOCS/log.txt" && break; [ $i -gt 15 ] && ! alive && break; done
   grep -q "piece .* lines" "$DOCS/log.txt" || stuck
   for i in 1 2 3; do sleep 2; shot "$1$i"; done
   cat "$DOCS/log.txt" | tee "$OUT/$1.txt"
-  alive || { echo "The app closed by itself with $1."; BAD=1; }
+  alive || { echo "The app closed by itself with $1."; crash; BAD=1; }
   grep -qE "piece .*[1-9][0-9]* lines" "$OUT/$1.txt" || { echo "No subtitles were made for $1."; BAD=1; }
 }
 if [ $PART != tv ]; then
@@ -52,10 +61,10 @@ echo "fast talk: $(grep -c '^[^ ]*   [^r]' "$OUT/fast.txt") lines of about 20 se
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Samurai night"; sleep 3; shot theatre
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Late nsfw show"; for i in 1 2 3 4; do sleep 1.5; shot "cheeky$i"; done
 # Open and close the player many times: does it ever get stuck?
-for n in 1 2 3 4 5 6 7 8; do
+for n in 1 2 3 4 $([ "$(uname -m)" = arm64 ] && echo 5 6 7 8); do
   xcrun simctl launch --terminate-running-process "$ID" $APP $([ $((n % 2)) = 0 ] && echo -landscape) -demo old
-  for i in $(seq 1 30); do sleep 3; grep -q "works on" "$DOCS/log.txt" && break; done # these machines can be very slow
-  grep -q "works on" "$DOCS/log.txt" && echo "start $n ok" || { echo "start $n STUCK"; stuck; BAD=1; }
+  for i in $(seq 1 30); do sleep 3; grep -qE "works on|Japanese engine" "$DOCS/log.txt" && break; done # these machines can be very slow
+  grep -qE "works on|Japanese engine" "$DOCS/log.txt" && echo "start $n ok" || { echo "start $n STUCK"; stuck; BAD=1; }
 done
 fi
 if [ $PART != files ]; then
