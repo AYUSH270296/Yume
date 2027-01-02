@@ -1,0 +1,7 @@
+The handwriting in the menus is the font Zen Kurenaido by Yoshimichi Ohira, and the brush writing on the boards
+was set with Yuji Boku by Kinuta Font Factory. Both are used under the SIL Open Font License 1.1 (https://openfontlicense.org).
+
+The name ゆめ was painted along the stroke data of KanjiVG by Ulrich Apel (https://kanjivg.tagaini.net),
+Creative Commons Attribution-Share Alike 3.0 (https://creativecommons.org/licenses/by-sa/3.0/).
+
+The garden, the master, the lady, the room and the stage were modelled for Yume. Made with Claude.

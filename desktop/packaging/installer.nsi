@@ -8,10 +8,10 @@ InstallDir "$LOCALAPPDATA\Programs\Yume"
 InstallDirRegKey HKCU "Software\Yume" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "1.6.2.0"
+VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "Yume"
 VIAddVersionKey "FileDescription" "Yume installer"
-VIAddVersionKey "FileVersion" "1.6.2"
+VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "See the licenses folder"
 !define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\Yume"
 !define MUI_ICON "Yume.ico"
@@ -33,6 +33,8 @@ Section "Yume" Main
     ClearErrors
     Delete "$INSTDIR\engine\mpv.exe" ; its name up to 1.6.1
     Delete "$INSTDIR\engine\yume-player.exe"
+    Delete "$INSTDIR\engine\libmpv-2.dll"
+    Delete "$INSTDIR\Yume.exe"
     IfErrors 0 free
       MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "Yume is still open. Please close it, then choose Retry." /SD IDCANCEL IDRETRY again
       Abort
@@ -41,11 +43,15 @@ Section "Yume" Main
   File "${SRC}\Yume.exe"
   File "${SRC}\README.txt"
   SetOutPath "$INSTDIR\engine"
+  File "${SRC}\engine\libmpv-2.dll"
+  File "${SRC}\engine\yume-core.exe"
   File "${SRC}\engine\yume-player.exe"
   File "${SRC}\engine\whisper-server.exe"
   File "${SRC}\engine\japanese.exe"
   File "${SRC}\engine\whisper-gpu.exe"
   File "${SRC}\engine\whisper-basic.exe"
+  SetOutPath "$INSTDIR\art"
+  File "${SRC}\art\*.*"
   SetOutPath "$INSTDIR\licenses"
   File "${SRC}\licenses\*.txt"
   SetOutPath "$INSTDIR"
@@ -57,14 +63,14 @@ Section "Yume" Main
   WriteRegStr HKCU "Software\Classes\Applications\Yume.exe" "FriendlyAppName" "Yume"
   WriteRegStr HKCU "Software\Classes\Applications\Yume.exe\shell\open\command" "" '"$INSTDIR\Yume.exe" "%1"'
   WriteRegStr HKCU "${UN}" "DisplayName" "Yume"
-  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.6.2"
+  WriteRegStr HKCU "${UN}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\Yume.exe"
   WriteRegStr HKCU "${UN}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "${UN}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "${UN}" "NoModify" 1
   WriteRegDWORD HKCU "${UN}" "NoRepair" 1
-  WriteRegDWORD HKCU "${UN}" "EstimatedSize" 215000
+  WriteRegDWORD HKCU "${UN}" "EstimatedSize" 235000
 SectionEnd
 
 Section "Desktop shortcut" Desk
@@ -74,12 +80,16 @@ SectionEnd
 Section "Uninstall"
   Delete "$INSTDIR\Yume.exe"
   Delete "$INSTDIR\README.txt"
+  Delete "$INSTDIR\engine\libmpv-2.dll"
+  Delete "$INSTDIR\engine\yume-core.exe"
   Delete "$INSTDIR\engine\yume-player.exe"
   Delete "$INSTDIR\engine\whisper-server.exe"
   Delete "$INSTDIR\engine\japanese.exe"
   Delete "$INSTDIR\engine\whisper-gpu.exe"
   Delete "$INSTDIR\engine\whisper-basic.exe"
   RMDir "$INSTDIR\engine"
+  Delete "$INSTDIR\art\*.*"
+  RMDir "$INSTDIR\art"
   Delete "$INSTDIR\licenses\*.txt"
   RMDir "$INSTDIR\licenses"
   Delete "$INSTDIR\Uninstall.exe"
@@ -96,6 +106,7 @@ Section "Uninstall"
     RMDir /r "$LOCALAPPDATA\Yume\tools"
     RMDir /r "$LOCALAPPDATA\Yume\art"
     Delete "$LOCALAPPDATA\Yume\settings.json"
+    Delete "$LOCALAPPDATA\Yume\window.json"
     Delete "$LOCALAPPDATA\Yume\log.txt"
     RMDir "$LOCALAPPDATA\Yume"
   keep:

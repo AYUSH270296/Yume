@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Yume-Setup.exe on Linux (Ubuntu 24.04), including the speech engines.
-# Needs: go, rust (rustup), cmake, glslc, nsis, python3 with ziglang and pillow, git, curl, unzip
+# Needs: go, rust (rustup), mingw-w64, cmake, glslc, nsis, python3 with ziglang, git, curl, unzip
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); source "$ROOT/scripts/versions.sh"
 W=${WORK:-$ROOT/work}; OUT=${OUT:-$ROOT/dist}; mkdir -p "$W/zig" "$OUT"; cd "$W"
@@ -37,12 +37,16 @@ engine whisper-gpu $MODERN -DGGML_VULKAN=ON -DVulkan_INCLUDE_DIR="$W/Vulkan-Head
 WORK="$W" "$ROOT/scripts/japanese-pc.sh" windows "$W/app/Yume/engine/japanese.exe"
 
 [ -f "$MPV_WIN" ] || curl -fsSLO "https://github.com/mpv-player/mpv/releases/download/$MPV/$MPV_WIN"
-unzip -qo "$MPV_WIN" mpv.exe -d app/Yume/engine
-mv app/Yume/engine/mpv.exe app/Yume/engine/yume-player.exe # Windows remembers icons by file name, and would go on showing mpv's
-python3 "$ROOT/scripts/icon.py" app/Yume/engine/yume-player.exe "$ROOT/desktop/packaging/Yume.ico" # the taskbar takes the icon of the program
-(cd "$ROOT/desktop/packaging" && python3 -m ziglang rc /:output-format coff /:target x64 /fo ../yume_windows_amd64.syso yume.rc)
-(cd "$ROOT/desktop" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o "$W/app/Yume/Yume.exe" .)
-rm -f "$ROOT/desktop/yume_windows_amd64.syso"
-cp -r "$ROOT/desktop/README.txt" "$ROOT/desktop/licenses" app/Yume/
-(cd "$ROOT/desktop/packaging" && makensis -V2 -DSRC="$W/app/Yume" -DOUT="$OUT/Yume-Setup.exe" installer.nsi)
+unzip -qo "$MPV_WIN" libmpv-2.dll -d app/Yume/engine
+# The window, in Rust, and the part that makes the subtitles, in Go
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/desktop/window/Cargo.toml" | head -1)
+printf '1 ICON "%s"\n1 VERSIONINFO\nFILEVERSION %s,0\nPRODUCTVERSION %s,0\nBEGIN\nBLOCK "StringFileInfo"\nBEGIN\nBLOCK "040904B0"\nBEGIN\nVALUE "FileDescription", "Yume"\nVALUE "ProductName", "Yume"\nVALUE "FileVersion", "%s"\nEND\nEND\nBLOCK "VarFileInfo"\nBEGIN\nVALUE "Translation", 0x409, 1200\nEND\nEND\n' \
+  "$ROOT/desktop/packaging/Yume.ico" "${VERSION//./,}" "${VERSION//./,}" "$VERSION" > yume.rc
+x86_64-w64-mingw32-windres yume.rc -O coff -o yume-res.o
+rustup target add x86_64-pc-windows-gnu
+(cd "$ROOT/desktop/window" && CARGO_TARGET_DIR="$W/window" YUME_RESOURCE="$W/yume-res.o" RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked --target x86_64-pc-windows-gnu)
+cp "$W/window/x86_64-pc-windows-gnu/release/yume.exe" app/Yume/Yume.exe; cp "$W/window/x86_64-pc-windows-gnu/release/yume-player.exe" app/Yume/engine/
+(cd "$ROOT/desktop" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o "$W/app/Yume/engine/yume-core.exe" .)
+cp -r "$ROOT/desktop/pictures" app/Yume/art; cp -r "$ROOT/desktop/README.txt" "$ROOT/desktop/licenses" app/Yume/
+(cd "$ROOT/desktop/packaging" && makensis -V2 -DVERSION="$VERSION" -DSRC="$W/app/Yume" -DOUT="$OUT/Yume-Setup.exe" installer.nsi)
 ls -la "$OUT"

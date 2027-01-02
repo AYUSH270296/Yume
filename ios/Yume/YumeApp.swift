@@ -4,13 +4,7 @@ import UniformTypeIdentifiers
 @main
 struct YumeApp: App {
     init() { Inbox.empty(); Log.begin(); Log.write("Yume \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "") on iOS \(UIDevice.current.systemVersion)") }
-    var body: some Scene { WindowGroup { RootView().preferredColorScheme(.dark).tint(Look.gold) } }
-}
-
-enum Look {
-    static let scene = Image(uiImage: UIImage(named: "scene.jpg") ?? UIImage()), room = Image(uiImage: UIImage(named: "room.jpg") ?? UIImage())
-    static let night = Color(red: 0.07, green: 0.05, blue: 0.10), panel = Color(red: 0.13, green: 0.09, blue: 0.18)
-    static let gold = Color(red: 1.0, green: 0.86, blue: 0.68), red = Color(red: 0.80, green: 0.20, blue: 0.27)
+    var body: some Scene { WindowGroup { RootView().preferredColorScheme(.dark).tint(Look.leaf) } }
 }
 
 @MainActor
@@ -152,12 +146,17 @@ struct StartView: View {
     @State private var link = false
     @State private var address = ""
     @State private var settings = false
-    @Environment(\.verticalSizeClass) private var height
 
     var body: some View {
-        GeometryReader { g in
-            if g.size.width > g.size.height { wide(g) } else { tall(g) }
+        GardenView { b in
+            switch b {
+            case .video: pick = true
+            case .channels: if home.channels.isEmpty { link = true } else { home.showChannels = true }
+            case .link: link = true
+            case .subtitles: settings = true
+            }
         }
+        .overlay(alignment: .top) { status.padding(.top, 62).padding(.horizontal, 24) }
         .background(Look.night)
         .ignoresSafeArea()
         .sheet(isPresented: $pick) { OpenView(home: home) }
@@ -169,102 +168,98 @@ struct StartView: View {
         .alert("Yume", isPresented: Binding(get: { home.problem != nil }, set: { if !$0 { home.problem = nil } })) { Button("OK") {} } message: { Text(home.problem ?? "") }
         .sheet(isPresented: $settings) { ModelsView(models: models) }
         .sheet(isPresented: $home.showChannels) { ChannelsView(home: home) }
-        .overlay { if let b = home.busy { ProgressView(b).padding(24).background(Look.panel, in: .rect(cornerRadius: 16)) } }
-    }
-
-    private func wide(_ g: GeometryProxy) -> some View {
-        ZStack(alignment: .topTrailing) {
-            Look.scene.resizable().aspectRatio(contentMode: .fill).frame(width: g.size.width, height: g.size.height, alignment: .top).clipped()
-                .accessibilityLabel("Yume")
-            buttons(low: true).frame(width: g.size.width * 0.42).padding(.trailing, g.size.width * 0.035).padding(.top, min(g.size.width * 9 / 16 * 0.55, g.size.height - 132))
-        }
-    }
-
-    private func tall(_ g: GeometryProxy) -> some View {
-        let top = min(g.size.height * 0.56, g.size.width * 1.12)
-        return VStack(spacing: 0) {
-            // Only the left part of the wide picture, with the maiko in front of the moon.
-            Look.scene.resizable().frame(width: top * 16 / 9, height: top).offset(x: g.size.width / 2 - top * 16 / 9 * 0.325)
-                .frame(width: g.size.width, height: top, alignment: .leading).clipped().accessibilityHidden(true)
-            VStack(spacing: 18) {
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text("YUME").font(.system(size: 46, weight: .bold, design: .serif)).kerning(8)
-                    Text("夢").font(.custom("HiraMinProN-W6", size: 34))
-                }.foregroundStyle(Look.gold)
-                buttons(low: false)
-                Spacer(minLength: 0)
-            }.padding(.top, 22).padding(.horizontal, 22).frame(maxWidth: 560, maxHeight: .infinity).frame(maxWidth: .infinity).background(Look.panel)
-        }
-    }
-
-    private func buttons(low: Bool) -> some View {
-        VStack(spacing: low ? 7 : 10) {
-            HStack(spacing: 10) { item("Open video", "play.fill", main: true) { pick = true }; item("Link", "link") { link = true } }
-            HStack(spacing: 10) {
-                item("Channels", "tv") { if home.channels.isEmpty { link = true } else { home.showChannels = true } }
-                item("Subtitles", "captions.bubble") { settings = true }
-            }
-            status
-        }
+        .overlay { if let b = home.busy { Slip(text: b, size: 24) } }
     }
 
     @ViewBuilder private var status: some View {
         if let p = models.progress.min(by: { $0.key > $1.key }) {
-            ProgressView(value: models.progress.values.reduce(0, +) / Double(max(models.progress.count, 1))) { Text("Downloading \(ModelChoice.find(p.key)?.name ?? "") model").font(.footnote) }
+            Slip(text: "Getting the \(ModelChoice.find(p.key)?.name ?? "") engine: \(Int(models.progress.values.reduce(0, +) / Double(max(models.progress.count, 1)) * 100)) %", size: 17, turn: 0)
         } else if let l = models.loading {
-            HStack { ProgressView(); Text("Preparing the \(l) model. The first time takes a few minutes.").font(.footnote) }
+            Slip(text: "Preparing the \(l) engine.\nThe first time takes a few minutes.", size: 17, turn: 0)
         } else if !models.hasAny {
-            Text("Tap Subtitles to download a speech model.").font(.footnote).shadow(radius: 3)
+            Slip(text: "For subtitles, tap 字幕 and choose an engine.", size: 17, turn: 0)
         }
-    }
-
-    private func item(_ t: String, _ icon: String, main: Bool = false, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) {
-            Label(t, systemImage: icon).font(.system(.body, design: .serif).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, minHeight: height == .compact ? 38 : 48).background(main ? Look.red : Look.night.opacity(0.82), in: .rect(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Look.gold.opacity(0.35)))
-        }.foregroundStyle(.white)
     }
 }
 
 struct ModelsView: View {
     @ObservedObject var models: Models
     @Environment(\.dismiss) private var dismiss
+    @State private var tidy = false
+    @State private var ticked: Set<String> = []
+    @State private var sizes: [String: Int64] = [:]
+    @AppStorage("clack") private var clack = true
+    private var freed: Int64 { ticked.reduce(0) { $0 + (sizes[$1] ?? 0) } }
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(ModelChoice.all) { m in
-                        Button { models.get(m) } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack { Text(m.name).font(.headline); if m == .recommended { Text("For this phone").font(.caption2).padding(.horizontal, 7).padding(.vertical, 2).background(Look.red, in: .capsule) } }
-                                    Text(m.note).font(.footnote).foregroundStyle(.secondary)
-                                    if let p = models.progress[m.id] { ProgressView(value: p) }
-                                }
-                                Spacer()
-                                if models.chosen == m && models.here.contains(m.id) { Image(systemName: "checkmark.circle.fill") }
-                                else if models.here.contains(m.id) { Image(systemName: "circle") }
-                                else { Label("\(m.megabytes) MB", systemImage: "arrow.down.circle").font(.footnote) }
-                            }
-                        }
-                        .foregroundStyle(.white).alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-                        .swipeActions { if models.here.contains(m.id) { Button("Delete", role: .destructive) { models.remove(m) } } }
+                    ForEach(tidy ? ModelChoice.all.filter { models.here.contains($0.id) } : ModelChoice.all) { m in
+                        Button { press(m) } label: { row(m) }.listRowBackground(Color.clear).listRowSeparatorTint(Color(red: 0.69, green: 0.78, blue: 0.73)).alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                     }
-                } header: { Text("Speech model") } footer: {
-                    Text("Best also downloads Balanced (216 MB), which gives quick subtitles after a jump. Models come from Hugging Face and GitHub. Japanese is TinyASR by Telegram with LFM2 by Liquid AI, under the LFM Open License; the others are Whisper by OpenAI. Speech is recognised on this phone and never sent anywhere.")
+                    if tidy {
+                        Button(role: .destructive) { delete() } label: {
+                            Text(ticked.isEmpty ? "Tick the ones you no longer need" : "Delete \(ticked.count), frees \(ModelsView.size(freed))").font(Look.pen(22)).frame(maxWidth: .infinity, minHeight: 52)
+                                .foregroundStyle(ticked.isEmpty ? Look.soft : Color(red: 1, green: 0.98, blue: 0.93)).background(ticked.isEmpty ? Color.black.opacity(0.06) : Look.red, in: .rect(cornerRadius: 12))
+                        }.disabled(ticked.isEmpty).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    }
+                } header: { Text(tidy ? "整理  Tidy up" : "品質  Quality").font(Look.pen(17)).textCase(nil) } footer: {
+                    if tidy { Text("You can download any of them again later.").font(Look.pen(16)) } else {
+                        Text("Best also downloads Balanced (216 MB), which gives quick subtitles after a jump. Speech is recognised on this phone and never sent anywhere.").font(Look.pen(16))
+                    }
                 }
-                if let l = models.loading { Section { HStack { ProgressView(); Text("Preparing \(l). The first time takes a few minutes; you can already watch.") } } }
-                if let p = models.problem { Section { Text(p).foregroundStyle(.orange) } }
-                Section("Please expect") {
-                    Text("Subtitles are made by AI. They help you follow a show, but names, slang and songs often come out wrong.")
-                    Text("Yume was made with Claude, Anthropic's AI.")
-                }.font(.footnote)
+                if !tidy {
+                    if models.here.count > 1 { Button { tidy = true; ticked = []; measure() } label: { HStack { Text("Tidy up the engines"); Spacer(); Text("整理").foregroundStyle(Look.soft) } }.listRowBackground(Color.clear) }
+                    if let l = models.loading { HStack { ProgressView(); Text("Preparing \(l). The first time takes a few minutes; you can already watch.") }.listRowBackground(Color.clear) }
+                    if let p = models.problem { Text(p).foregroundStyle(Look.red).listRowBackground(Color.clear) }
+                    Toggle(isOn: $clack) { Text("Wooden clack at the start") }.listRowBackground(Color.clear)
+                    Section {
+                        Text("Names, slang and songs still come out wrong now and then.")
+                        Text("Engines: Whisper by OpenAI, TinyASR by Telegram, LFM2 by Liquid AI (LFM Open License). Made with Claude.")
+                    }.font(Look.pen(16)).foregroundStyle(Look.soft).listRowBackground(Color.clear)
+                }
             }
-            .navigationTitle("Subtitles").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
-        }
+            .onPaper().listStyle(.plain)
+            .navigationTitle(tidy ? "Tidy up" : "Subtitles").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tidy ? "Back" : "Done") { if tidy { tidy = false } else { dismiss() } } } }
+        }.environment(\.colorScheme, .light)
     }
+
+    private func row(_ m: ModelChoice) -> some View {
+        HStack(spacing: 14) {
+            if tidy {
+                Image(systemName: ticked.contains(m.id) ? "checkmark.square.fill" : "square").font(.system(size: 24)).foregroundStyle(models.chosen == m ? Look.soft.opacity(0.35) : ticked.contains(m.id) ? Look.red : Look.ink)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 10) {
+                    Text(m.name).font(Look.pen(23))
+                    if models.chosen == m && models.here.contains(m.id) { Text("in use").font(Look.pen(16)).foregroundStyle(Look.green) } else if m == .recommended && !tidy { Text("for this phone").font(Look.pen(16)).foregroundStyle(Look.red) }
+                }
+                if !tidy { Text(m.note).font(Look.pen(16)).foregroundStyle(Look.soft) }
+                if let p = models.progress[m.id] { ProgressView(value: p) }
+            }
+            Spacer(minLength: 8)
+            if tidy { Text(ModelsView.size(sizes[m.id] ?? 0)) } else { Text(models.here.contains(m.id) ? "Ready" : "\(m.megabytes) MB").foregroundStyle(Look.green) }
+        }.frame(minHeight: 50).contentShape(.rect)
+    }
+    private func press(_ m: ModelChoice) {
+        guard tidy else { return models.get(m) }
+        if models.chosen == m { return } // it would only be downloaded again
+        if ticked.contains(m.id) { ticked.remove(m.id) } else { ticked.insert(m.id) }
+    }
+    private func delete() {
+        for m in ModelChoice.all where ticked.contains(m.id) { models.remove(m) }
+        ticked = []; tidy = false
+    }
+    private func measure() {
+        for m in ModelChoice.all { if let p = m.path { sizes[m.id] = ModelsView.bytes(p) } }
+    }
+    static func bytes(_ u: URL) -> Int64 {
+        let e = FileManager.default.enumerator(at: u, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
+        return (e?.allObjects as? [URL] ?? []).reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0) }
+    }
+    static func size(_ b: Int64) -> String { b >= 1_000_000_000 ? String(format: "%.1f GB", Double(b) / 1e9) : "\(b / 1_000_000) MB" }
 }
 
 struct ChannelsView: View {
@@ -279,17 +274,18 @@ struct ChannelsView: View {
         NavigationStack {
             List {
                 ForEach(groups, id: \.0) { name, list in
-                    NavigationLink("\(name) (\(list.count))") {
-                        List(Array(list.enumerated()), id: \.offset) { _, c in Button(c.name) { dismiss(); home.play(c, in: list) }.foregroundStyle(.white) }.navigationTitle(name)
-                    }
+                    NavigationLink {
+                        List(Array(list.enumerated()), id: \.offset) { _, c in Button(c.name) { dismiss(); home.play(c, in: list) }.listRowBackground(Color.clear) }.listStyle(.plain).onPaper().navigationTitle(name)
+                    } label: { HStack { Text(name.isEmpty ? "Other" : name); Spacer(); Text("\(list.count)").foregroundStyle(Look.green) } }.listRowBackground(Color.clear)
                 }
             }
+            .listStyle(.plain).onPaper()
             .searchable(text: $search)
-            .navigationTitle("Channels").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Channels  番組").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Remove list", role: .destructive) { home.channels = []; Playlist.save([]); dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-        }
+        }.environment(\.colorScheme, .light)
     }
 }

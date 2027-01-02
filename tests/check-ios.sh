@@ -14,7 +14,7 @@ say -v Kyoko -o "$W/ja.aiff" "こんばんは。今日はとても寒いです�
 say -v Kyoko -r 330 -o "$W/fast.aiff" "ちょっと待ってください。どこへ行くんですか。もう時間がありませんよ。早くしないと電車が出てしまいます。財布は持ちましたか。鍵はどこですか。昨日テーブルの上に置いたはずです。ああ、ありました。よかった。じゃあ行きましょう。走らないと間に合いません。先生はもう駅に着いたそうです。みんな待っています。お弁当は誰が持っていますか。私が持っています。心配しないでください。雨が降りそうですね。傘を忘れました。大丈夫です。二本あります。"
 for f in en ja fast; do echo "voice $f:"; ffmpeg -hide_banner -i "$W/$f.aiff" -af volumedetect -f null - 2>&1 | grep -E "Duration|_volume"; done
 BAD=0
-clip() { ffmpeg -loglevel error -y -loop 1 -i "$ROOT/desktop/assets/scene.jpg" -stream_loop -1 -i "$W/$1.aiff" -vf "$2,fps=24" -t 45 -c:v libx264 -pix_fmt yuv420p -c:a aac "$W/$3"; }
+clip() { ffmpeg -loglevel error -y -loop 1 -i "$ROOT/desktop/pictures/stage.jpg" -stream_loop -1 -i "$W/$1.aiff" -vf "$2,fps=24" -t 45 -c:v libx264 -pix_fmt yuv420p -c:a aac "$W/$3"; }
 clip ja "crop=1080:810:20:10,scale=960:720" old.mp4; clip en "scale=1280:720" wide.mp4; clip en "crop=1080:810:20:10,scale=960:720,eq=brightness=0.1,pad=1280:720:160:0" bars.mp4
 ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in k for d in v if d["name"].startswith("iPhone")))')
 xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
@@ -73,7 +73,7 @@ if [ $PART != files ]; then
 # Television: a live stream with somebody talking over music.
 mkdir -p "$W/tv"; ffmpeg -loglevel error -y -i "$W/ja.aiff" -f lavfi -i "aevalsrc='0.10*(sin(2*PI*220*t)+sin(2*PI*277*t)+sin(2*PI*330*t))*(0.4+0.6*exp(-5*mod(t,0.5)))':d=20" -filter_complex "[0]apad=whole_dur=20[a];[a][1]amix=2:normalize=0" -ac 2 "$W/show.wav"
 (cd "$W/tv" && python3 -m http.server 8123 >/dev/null 2>&1) & WEB=$!
-(cd "$W/tv" && exec ffmpeg -loglevel error -re -stream_loop -1 -i ../show.wav -re -loop 1 -framerate 24 -i "$ROOT/desktop/assets/scene.jpg" -vf scale=1280:720 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 48 -c:a aac -f hls -hls_time 6 -hls_list_size 6 -hls_flags delete_segments live.m3u8) & TV=$!
+(cd "$W/tv" && exec ffmpeg -loglevel error -re -stream_loop -1 -i ../show.wav -re -loop 1 -framerate 24 -i "$ROOT/desktop/pictures/stage.jpg" -vf scale=1280:720 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 48 -c:a aac -f hls -hls_time 6 -hls_list_size 6 -hls_flags delete_segments live.m3u8) & TV=$!
 cat > "$W/ts.py" <<'PY'
 import http.server, subprocess, sys
 class H(http.server.BaseHTTPRequestHandler): # a raw TS channel, like many IPTV providers have
@@ -87,7 +87,7 @@ class H(http.server.BaseHTTPRequestHandler): # a raw TS channel, like many IPTV 
         f.kill()
 http.server.ThreadingHTTPServer(("127.0.0.1", 8124), H).serve_forever()
 PY
-ffmpeg -loglevel error -y -loop 1 -framerate 24 -i "$ROOT/desktop/assets/scene.jpg" -i "$W/show.wav" -vf scale=1280:720 -t 20 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 48 -c:a aac "$W/show.mp4"
+ffmpeg -loglevel error -y -loop 1 -framerate 24 -i "$ROOT/desktop/pictures/stage.jpg" -i "$W/show.wav" -vf scale=1280:720 -t 20 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 48 -c:a aac "$W/show.mp4"
 python3 "$W/ts.py" "$W/show.mp4" & TS=$!
 sleep 40
 watch() { # name, player, address
