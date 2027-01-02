@@ -7,7 +7,7 @@ concurrency: { group: "iphone-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   iphone:
     name: iPhone app (unsigned)
-    runs-on: macos-15
+    runs-on: macos-15-intel # a Mac with an Apple chip often takes an hour to get
     steps:
       - uses: actions/checkout@v4
       - run: X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"; xcodebuild -version

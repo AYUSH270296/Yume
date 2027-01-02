@@ -12,7 +12,8 @@ fi
 mkdir -p "$W/headers"; cp "$W"/tinyasr/include/tiny{asr,lid}.h "$W/headers/"
 printf 'module TinyASR {\n  header "tinyasr.h"\n  header "tinylid.h"\n  export *\n}\n' > "$W/headers/module.modulemap"
 ARGS=()
-if [ "${1:-}" = mac ]; then TARGETS="$(uname -m | sed 's/arm64/aarch64/')-apple-darwin"; else TARGETS="aarch64-apple-ios aarch64-apple-ios-sim"; fi
+if [ "${1:-}" = mac ]; then TARGETS="$(uname -m | sed 's/arm64/aarch64/')-apple-darwin"; elif [ "$(uname -m)" = x86_64 ]; then TARGETS="aarch64-apple-ios x86_64-apple-ios" # the second one is the simulator of an Intel Mac
+else TARGETS="aarch64-apple-ios aarch64-apple-ios-sim"; fi
 for t in $TARGETS; do
   rustup target add "$t" >/dev/null 2>&1 || true
   (cd "$W/tinyasr" && IPHONEOS_DEPLOYMENT_TARGET=18.0 cargo build -q --release --features c-api --target "$t")

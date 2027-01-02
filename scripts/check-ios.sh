@@ -7,7 +7,7 @@ PART=${PART:-all}
 MODEL=small; [ $PART = tv ] && MODEL=japanese # both engines get tested
 ROOT=$(cd "$(dirname "$0")/.." && pwd); W=${WORK:-$ROOT/work}/ios-check; OUT=$ROOT/dist/check; mkdir -p "$W" "$OUT"
 "$ROOT/scripts/japanese.sh"; cd "$ROOT/ios"; xcodegen --quiet
-xcodebuild -project Yume.xcodeproj -scheme Yume -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+xcodebuild -project Yume.xcodeproj -scheme Yume -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=NO \
   -derivedDataPath "$W" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO build
 say -o "$W/en.aiff" "Good evening, and welcome to our little theatre. Tonight we will watch a film about a long journey. [[slnc 1500]] The road was cold, but the travellers were never alone. [[slnc 1500]] Please take a seat, and enjoy the show."
 say -v Kyoko -o "$W/ja.aiff" "こんばんは。今日はとても寒いですね。[[slnc 1500]] お茶を飲みませんか。[[slnc 1500]] 明日は友達と一緒に京都へ行きます。" || { echo "No Japanese voice here."; cp "$W/en.aiff" "$W/ja.aiff"; }
