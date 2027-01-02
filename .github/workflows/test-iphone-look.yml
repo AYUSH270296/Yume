@@ -1,0 +1,22 @@
+name: "Test: the iPhone's start screen"
+on:
+  push: { branches: [main], paths: ["ios/Yume/Garden.swift", "ios/Yume/YumeApp.swift", "desktop/pictures/**", "tests/check-ios.sh", ".github/workflows/test-iphone-look.yml"] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "look-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  look:
+    name: Pictures of the start screen
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"; xcodebuild -version
+      - run: |
+          brew install --quiet xcodegen
+          python3 -m venv venv && venv/bin/pip install -q imageio-ffmpeg && mkdir -p bin
+          ln -sf "$(venv/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg && echo "$PWD/bin" >> "$GITHUB_PATH"
+      - run: PART=look tests/check-ios.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iPhone-look-check, path: dist/check }

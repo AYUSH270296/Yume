@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs Yume in the iPhone simulator with a spoken test clip, and keeps pictures and the log.
 # This shows that the app starts, plays and writes subtitles. It says nothing about speed or heat on a real iPhone.
-# PART=files or PART=tv does one half of it.
+# PART=files or PART=tv does one half of it. PART=look only takes pictures of the start screen, which is quick.
 set -euo pipefail
 PART=${PART:-all}
 MODEL=small; if [ $PART = tv ] || [ "$(uname -m)" = x86_64 ]; then MODEL=japanese; fi # both engines get tested; Whisper is no good in the simulator of an Intel Mac
@@ -24,6 +24,10 @@ shot() { # also a small preview in the build log, for people who cannot download
   xcrun simctl io "$ID" screenshot "$OUT/$1.png"
   sips -s format jpeg -s formatOptions 55 -Z 700 "$OUT/$1.png" --out "$W/$1.jpg" >/dev/null; echo "PREVIEW $1 $(base64 -i "$W/$1.jpg" | tr -d '\n')"
 }
+if [ $PART = look ]; then # upright and sideways, until the boards must be there
+  xcrun simctl launch "$ID" $APP; for i in 1 2 3 4 5 6; do sleep 2; shot "upright$i"; done; sleep 20; shot upright-end
+  xcrun simctl launch --terminate-running-process "$ID" $APP -landscape; sleep 25; shot sideways; cat "$DOCS/log.txt" || true; exit 0
+fi
 xcrun simctl launch "$ID" $APP -$MODEL; sleep 8; shot start
 for i in $(seq 1 120); do grep -qE "works on|Japanese engine" "$DOCS/log.txt" && break; sleep 5; done; cat "$DOCS/log.txt"
 alive() { case "$(xcrun simctl spawn "$ID" launchctl list)" in *"$APP"*) return 0;; *) return 1;; esac; } # no pipe into grep -q, that gives false alarms

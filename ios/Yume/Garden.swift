@@ -126,7 +126,7 @@ struct GardenView: View {
             master(clip.tall).frame(width: 627.8 * k, height: 587.2 * k).offset(x: x0 + 172 * k, y: y0 + (531.2 + 196) * k)
             bubble(520 * k).offset(x: x0 + 318 * k, y: y0 + 570 * k)
             HStack(alignment: .top, spacing: 18 * k) { ForEach(Board.allCases, id: \.self) { board($0, cord: false, bw, bh) } }
-                .frame(width: s.width, height: s.height - (y0 + 1262 * k), alignment: .center).padding(.bottom, low * 0.5).offset(y: y0 + 1262 * k).clipped()
+                .padding(.bottom, low * 0.5).frame(width: s.width, height: s.height - (y0 + 1262 * k), alignment: .center).clipped().offset(y: y0 + 1262 * k) // cut first, then move: the other way round nothing is left
         }.frame(width: s.width, height: s.height, alignment: .topLeading).clipped()
     }
 
