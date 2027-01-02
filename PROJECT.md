@@ -46,7 +46,9 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [x] A repeatable test on Japanese speech: clean, fast, and with music and a crowd
 - [x] Voices over loud music are no longer skipped
 - [x] Measured: writing down the Japanese first and then translating it is clearly better than Whisper's own translation ([results](accuracy/results.md))
-- [ ] Build these two steps into Yume, on the iPhone and the computer
+- [x] Built these two steps into the iPhone app, as the model "Japanese" (TinyASR and a small translator). Waits for a test on a real phone
+- [x] TinyASR skips sentences when it gets several with pauses at once, so Yume gives it one at a time
+- [ ] The same on the computer
 - [ ] Training a model of our own, only if the test shows that nothing existing is good enough
 
 **Ideas for later**

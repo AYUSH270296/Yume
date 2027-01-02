@@ -91,7 +91,7 @@ scripts/build-ios.sh            # on a Mac with Xcode, makes dist/Yume.ipa
 **First start on Windows:** at the blue warning choose *More info*, then *Run anyway*.
 **First start on a Mac:** drag Yume to Applications, then run `xattr -dr com.apple.quarantine /Applications/Yume.app` once in Terminal.
 
-**On an iPhone:** the `.ipa` is unsigned. Install it with AltStore, SideStore or Sideloadly, which sign it with your own Apple ID. With a free Apple ID the app stops opening after 7 days until you refresh it, and only a few apps can be installed this way at once. The recommended model needs 947 MB, plus 216 MB for a small helper model, and iOS prepares it for several minutes the first time.
+**On an iPhone:** the `.ipa` is unsigned. Install it with AltStore, SideStore or Sideloadly, which sign it with your own Apple ID. With a free Apple ID the app stops opening after 7 days until you refresh it, and only a few apps can be installed this way at once. The recommended model needs 947 MB, plus 216 MB for a small helper model, and iOS prepares it for several minutes the first time. The new *Japanese* model needs 305 MB, is ready in seconds and understands only Japanese.
 
 ## Privacy
 
@@ -99,6 +99,6 @@ Speech is recognised on your computer. Yume has no account, no advertising and n
 
 ## Thanks and licence
 
-Yume stands on [mpv](https://github.com/mpv-player/mpv) for playback, [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and OpenAI's Whisper for speech, [Silero VAD](https://github.com/snakers4/silero-vad), [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [Deno](https://github.com/denoland/deno). The iPhone app uses [WhisperKit](https://github.com/argmaxinc/WhisperKit), [MPVKit](https://github.com/mpvkit/MPVKit) and [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit).
+Yume stands on [mpv](https://github.com/mpv-player/mpv) for playback, [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and OpenAI's Whisper for speech, [Silero VAD](https://github.com/snakers4/silero-vad), [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [Deno](https://github.com/denoland/deno). The iPhone app uses [WhisperKit](https://github.com/argmaxinc/WhisperKit), [MPVKit](https://github.com/mpvkit/MPVKit), [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit), and for its Japanese model [TinyASR](https://github.com/dkaraush/tinyasr) by Telegram (Apache 2.0), [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [LFM2-350M-ENJP-MT](https://huggingface.co/LiquidAI/LFM2-350M-ENJP-MT) by Liquid AI. That translation model is downloaded by the app and not part of Yume. Its LFM Open License is free for private people and for companies with less than 10 million dollars of yearly revenue.
 
 Licensed under the [GNU GPL 3.0](LICENSE). The parts it uses keep their own licences, see [desktop/licenses](desktop/licenses).

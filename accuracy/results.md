@@ -67,4 +67,21 @@ Mistakes when writing down the Japanese:
 | ggml-small-q8_0.bin | 11.1% | 13.2% | 16.3% |
 | tinyasr | 8.1% | 9.7% | 11.7% |
 
-**What this says:** TinyASR with a small translator is as good as the largest Whisper model translating by itself, and needs about one second per sentence instead of 44. Whisper large-v3-turbo with the translator stays the best. Real singing has not been tested.
+**What this says:** TinyASR with a small translator is as good as the largest Whisper model translating by itself, and needs about one second per sentence instead of 44. Whisper large-v3-turbo with the translator stays the best.
+
+# Singing, 2 January 2027
+
+30 clips from the [JSUT-song corpus](https://sites.google.com/site/shinnosuketakamichi/publication/jsut-song) (children's songs sung without a band, for non-commercial research, not passed on here), as they are and with a band mixed in. The numbers are the share of wrong sounds, lower is better.
+
+| Model | Alone | Band | Loud band | Nothing written | Seconds per song |
+|---|---|---|---|---|---|
+| Whisper large-v3 | 9% | 12% | 14% | 0 of 90 | 30.5 |
+| Whisper large-v3-turbo | 9% | 13% | 15% | 0 of 90 | 31.8 |
+| Whisper medium | 12% | 15% | 16% | 0 of 90 | 20.4 |
+| Whisper small | 14% | 19% | 17% | 0 of 90 | 1.8 |
+| TinyASR, as it comes | 18% | 35% | 68% | 18 of 90 | 0.4 |
+| TinyASR, voice detector off | 15% | 14% | 21% | 1 of 90 | 0.6 |
+| TinyASR, cut into pieces | 19% | 24% | 31% | 0 of 90 | 0.7 |
+| TinyASR, heard both ways (in Yume) | 16% | 17% | 18% | 0 of 90 | 1.3 |
+
+**What this says:** TinyASR's voice detector throws singing away, so Yume turns it off for music. Then it hears songs about as well as Whisper small. The large Whisper models stay better for songs. This is clear singing with a made-up band. Real pop songs are harder for all of them.
