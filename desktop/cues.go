@@ -293,5 +293,5 @@ func cleanText(s string) string {
 	if notSpeech.MatchString(s) || len([]rune(s)) < 90 && credits.MatchString(s) {
 		return ""
 	}
-	return unloop(s)
+	return spell(unloop(s))
 }

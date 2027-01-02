@@ -130,6 +130,9 @@ struct Words: Sendable {
         w.english.sort { $0.0.count > $1.0.count }
         return w
     }()
+    /// Names in finished English lines, whichever engine wrote them: rules in English letters only.
+    func spelled(_ s: String) -> String { spelling.reduce(s) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) } }
+    private var spelling: [(String, String)] { heard.filter { $0.0.utf8.allSatisfy { $0 < 127 } && $0.1.range(of: "[A-Za-z]{3}", options: .regularExpression) != nil } }
     func meant(_ s: String) -> String { heard.reduce(s) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) } }
     func named(_ s: String) -> String { english.reduce(s) { $0.contains($1.0) ? $0.replacingOccurrences(of: $1.0, with: " \($1.1) ").trimmingCharacters(in: .whitespaces) : $0 } }
 }
@@ -336,7 +339,7 @@ final class Japanese: Listener, @unchecked Sendable {
         var cues: [Cue] = []
         for l in lines {
             try Task.checkCancellation()
-            let text = cleanText(translate ? await run { $0.translator.english(l.text) } : l.text)
+            let text = Words.all.spelled(cleanText(translate ? await run { $0.translator.english(l.text) } : l.text))
             if Log.testing { Log.write("  raw: [\(l.start)-\(l.end)] \(l.text)") }
             if text.isEmpty || cues.suffix(2).filter({ $0.text == text }).count == 2 { continue }
             cues += split(settle(Cue(start: min(l.start, limit), end: min(max(l.end, l.start + 0.6), limit + 1), text: text), x, music: music))

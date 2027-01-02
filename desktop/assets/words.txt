@@ -2,6 +2,7 @@
 #   word            the engine expects it, so it is heard more easily
 #   heard = meant   corrects something that sounds alike; [abc] stands for one of several letters
 #   word > English  how to translate it
+#   Wrong = Right    in English letters only: corrects a finished English line, whichever engine wrote it
 # Your own words go into a file "my-words.txt" beside this one, in the same form.
 
 # the imperial house, shrines and gardens
@@ -177,9 +178,32 @@
 影(ふ|古|譜|府)(じゃ|だ|は|が|も) = 掛布$2
 うちの重(は|に|が|も|の|を) = うちのシゲ$1
 サードは重な = サードはシゲの
+(レッド|ベッド|レット|ベット)・?(ビッキ|ビッグ|ビック|ビーキ|ビキ|ビッチ|ベッキ|ベーキ|ピッキ|ミッキ)(ー|ッ)?(ズ|ス)?(ット)? = レッドビッキーズ
+(デト|デッド|デット|レト|レッド|レット)・?(ピックス|ビックス) = レッドビッキーズ
 ビッキーズット = ビッキーズ
+\b(Deto|Reto|Dead|Red)[- ]?[BbPp]i(x|cks|ks|cs)\b = Red Vickies
+\b(Red|Bed|Led)[- ]?[BbVv](i|e|ee|ea)(ck|k|gg)(y|ie|ey|id|ing)?'?s?\b = Red Vickies
+\b(Bickies|Beckies|Vikkies|Bikkies)\b = Vickies
 レッドビッキーズ > Red Vickies
 ビッキーズ > Vickies
+江咲令子
+江咲監督
+石黒コーチ
+長山オーナー
+野川信一
+島田剛
+倉田恭介
+川部隆
+片瀬一郎
+大山夏子
+石川邦夫
+田島雄三
+ノミさん
+江咲令子 > Reiko Esaki
+江咲 > Esaki
+石黒コーチ > Coach Ishiguro
+長山オーナー > Mr. Nagayama, the owner
+ノミさん > Nomi-san
 玲子ちゃん > Reiko-chan
 令子ちゃん > Reiko-chan
 サードパーティ > third party

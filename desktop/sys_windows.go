@@ -23,6 +23,22 @@ func gently(c *exec.Cmd) {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000 | windows.BELOW_NORMAL_PRIORITY_CLASS}
 }
 
+// efficient asks Windows to run a program on the cool cores at a modest speed ("efficiency mode").
+func efficient(pid int, on bool) {
+	h, err := windows.OpenProcess(0x0200, false, uint32(pid)) // may set information
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(h)
+	s := struct{ version, control, state uint32 }{1, 1, 0} // execution speed
+	if on {
+		s.state = 1
+	}
+	setProcessInformation.Call(uintptr(h), 4, uintptr(unsafe.Pointer(&s)), unsafe.Sizeof(s)) // power throttling
+}
+
+var setProcessInformation = windows.NewLazySystemDLL("kernel32.dll").NewProc("SetProcessInformation")
+
 // killWithParent makes Windows close the player and speech engine if this app dies.
 func killWithParent() {
 	job, err := windows.CreateJobObject(nil, nil)

@@ -175,7 +175,7 @@ final class Engine: Listener, @unchecked Sendable {
         }
         var cues: [Cue] = []
         for s in results.flatMap(\.segments) {
-            let text = cleanText(s.text)
+            let text = Words.all.spelled(cleanText(s.text))
             let a = min(Double(s.start), limit), b = min(Double(s.end), limit + 1)
             if text.isEmpty || b <= a || (s.noSpeechProb > 0.6 && s.avgLogprob < (music ? -1.1 : -0.8)) { continue }
             if cues.suffix(2).filter({ $0.text == text }).count == 2 { continue } // stuck in a loop

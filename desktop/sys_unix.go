@@ -26,6 +26,9 @@ func gently(c *exec.Cmd) {
 	}
 }
 
+// efficient is only known to Windows; on a Mac with an Apple chip, the system decides well by itself.
+func efficient(int, bool) {}
+
 func killWithParent() {}
 
 func dialIPC(name string) (io.ReadWriteCloser, error) { return net.Dial("unix", name) }

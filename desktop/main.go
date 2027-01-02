@@ -130,6 +130,7 @@ func main() {
 		a.dir = d
 	}
 	a.models = filepath.Join(a.dir, "models")
+	learnSpellings(filepath.Join(a.models, japaneseModel, "my-words.txt"))
 	pipe := ""
 	for i, v := range os.Args {
 		if v == "--pipe" && i+1 < len(os.Args) {

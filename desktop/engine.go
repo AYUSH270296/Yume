@@ -278,6 +278,7 @@ func (a *App) engineLoop() {
 	}
 	var loaded string
 	failures, slow, video := 0, 0, 0
+	var rest time.Time // until then the engine has a break
 	var quickTried time.Time
 	stop := func() {
 		if w != nil {
@@ -416,6 +417,10 @@ func (a *App) engineLoop() {
 			stopQuick()
 		}
 		p, ok := a.plan()
+		if ok && !p.live && time.Now().Before(rest) {
+			lead := p.from - a.mpv.num("time-pos")
+			ok = lead > -5 && lead < 60 // somebody is waiting after all, for example after a jump
+		}
 		if !ok {
 			cancel()
 			continue
@@ -438,7 +443,12 @@ func (a *App) engineLoop() {
 		if lead := p.from - pos; quick != nil && lead > -5 && lead < cost*1.3+4 {
 			use = quick
 		}
+		a.mu.Lock()
+		hurry := p.live || a.power() == "max" || p.from-pos < 60
+		a.mu.Unlock()
+		use.relax(!hurry)
 		use.said = map[string]string{}
+		began := time.Now()
 		s, cues, took, err := a.run(ctx, use, p, cfg.Lang, cfg.Translate)
 		cancelled := ctx.Err() != nil
 		cancel()
@@ -494,6 +504,9 @@ func (a *App) engineLoop() {
 		}
 		a.dirty = a.dirty || len(cues) > 0
 		a.remember()
+		if !p.live {
+			rest = time.Now().Add(a.pause(a.track.next(now)-now, time.Since(began).Seconds()))
+		}
 		a.mu.Unlock()
 		if slow >= 4 {
 			slow = 0

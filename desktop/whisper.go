@@ -67,11 +67,20 @@ type Whisper struct {
 	cmd  *exec.Cmd
 	base string
 	dead chan struct{}
+	calm bool // works on the slow, cool cores
 	// only for the Japanese engine:
 	in              io.WriteCloser
 	out             chan string
 	forJa, forOther float64           // what speaks for Japanese in this video, and for another language
 	said            map[string]string // the Japanese behind the English lines of the last piece
+}
+
+// relax moves the engine to the processor's efficient cores, or back to the fast ones.
+func (w *Whisper) relax(on bool) {
+	if w.calm != on && w.cmd != nil && w.cmd.Process != nil {
+		w.calm = on
+		efficient(w.cmd.Process.Pid, on)
+	}
 }
 
 func startWhisper(ctx context.Context, exe, dir, model string, threads int, log io.Writer) (*Whisper, error) {

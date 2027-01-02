@@ -280,6 +280,14 @@ func (a *App) recall(file string) {
 		return // made by a weaker model or an older version: do it again, better
 	}
 	a.madeWith = s.Model
+	for i, c := range s.Cues { // names that the list has learned since
+		if t := spell(c.Text); t != c.Text {
+			if ja, ok := s.Heard[c.Text]; ok {
+				s.Heard[t] = ja
+			}
+			s.Cues[i].Text = t
+		}
+	}
 	a.track = Track{cues: s.Cues, heard: s.Heard}
 	for _, d := range s.Done {
 		a.track.done = append(a.track.done, span{d[0], d[1]})

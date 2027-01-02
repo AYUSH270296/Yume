@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/cpu"
 )
@@ -49,6 +50,22 @@ func (a *App) ahead() float64 {
 		return 1e9
 	}
 	return 15 * 60
+}
+
+// pause is how long the engine rests after a piece that kept it busy for work seconds, when lead
+// seconds of subtitles are ready. Nobody waits for the next piece then, and the fans stay quiet.
+func (a *App) pause(lead, work float64) time.Duration {
+	safe, times := 120.0, 2.0
+	switch a.power() {
+	case "max":
+		return 0
+	case "light":
+		safe, times = 60, 3
+	}
+	if lead < safe {
+		return 0
+	}
+	return time.Duration(min(work*times, (lead-safe)/2+5) * float64(time.Second))
 }
 
 // threads leaves room for the player and everything else that is running.

@@ -533,6 +533,7 @@ impl App {
         if self.guest.is_some() && s == Screen::None { return true; }
         if (0..4).any(|i| (self.lift[i] - if i == self.sel { 1. } else { 0. }).abs() > 0.01) && s == Screen::Start { return true; }
         if self.menu_at.elapsed().as_secs_f32() < 0.35 || self.toast.as_ref().is_some_and(|t| t.1.elapsed().as_secs_f32() < 0.3) { return true; }
+        if s == Screen::Start && self.menu.as_ref().is_some_and(|m| !m.entry && !m.search) && self.menu_at.elapsed().as_secs_f32() > 0.4 { return false; } // nothing moves behind a menu
         match s { Screen::Start | Screen::Loading => self.focused && Instant::now() < self.still_at || self.scene_at.is_none_or(|t| t.elapsed().as_secs_f32() < 5.), Screen::Show => true, Screen::None => false }
     }
     pub fn size_text(&self) -> Option<String> { self.menu.as_ref().filter(|m| m.ticks()).map(|m| { let (n, b) = m.ticked(); if n == 0 { "Tick what you want to delete".into() } else { format!("Delete {n}, frees {}", menu::size(b)) } }) }
@@ -633,7 +634,11 @@ impl ApplicationHandler<Wake> for App {
         if let Some(c) = self.core.as_mut() { if let Ok(Some(s)) = c.try_wait() { self.core = None; if !self.quitting { self.toast(&format!("Subtitles and channels stopped working ({s}). Please start Yume again."), 20); } } }
         let Some(w) = &self.window else { return };
         // Without a graphics card, 20 pictures a second have to do; the video itself is not slowed down.
-        let rest = if self.weak && !self.fresh { Duration::from_millis(50).saturating_sub(self.drawn.elapsed()) } else { Duration::ZERO };
+        // Once the master stands, only steam and water move: 30 are plenty, and the computer stays cool.
+        let calm = self.screen() == Screen::Start && !self.dirty && self.scene_at.is_some_and(|t| t.elapsed().as_secs_f32() > 5.5) && self.menu_at.elapsed().as_secs_f32() > 0.4
+            && (0..4).all(|i| (self.lift[i] - if i == self.sel { 1. } else { 0. }).abs() < 0.01);
+        let pace = if self.weak && !self.fresh { 50 } else if calm { 32 } else { 0 };
+        let rest = Duration::from_millis(pace).saturating_sub(self.drawn.elapsed());
         let more = self.dirty || self.moving() || !self.shots.is_empty();
         if more && rest.is_zero() { w.request_redraw(); }
         // wake up for the next thing that is due
