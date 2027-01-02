@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import TinyASR
 import llama
@@ -18,11 +19,12 @@ protocol Listener: AnyObject, Sendable {
 /// The files of the Japanese engine, at fixed versions.
 struct JapaneseFiles {
     static let tiny = "https://raw.githubusercontent.com/dkaraush/tinyasr/82df8aaa266baacd80f54f80459028dd24e55b31/models/"
-    static let all: [(name: String, from: String, bytes: Int)] = [
-        ("ja.tzf", tiny + "ja.tzf.gz", 38_764_152),
-        ("silero_vad.onnx", tiny + "silero_vad.onnx.gz", 1_936_861),
-        ("tinylid.bin", tiny + "tinylid.bin.gz", 3_878_012),
-        ("translate.gguf", "https://huggingface.co/LiquidAI/LFM2-350M-ENJP-MT-GGUF/resolve/main/LFM2-350M-ENJP-MT-Q5_K_M.gguf", 260_000_000),
+    static let second = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/"
+    static let all: [(name: String, from: String, bytes: Int, sum: String)] = [
+        ("ja.tzf", tiny + "ja.tzf.gz", 38_764_152, "a45ae9ceefd835f445129186d305162ee40a2c7603b2c8bd762e4a51cbb303d7"),
+        ("silero_vad.onnx", tiny + "silero_vad.onnx.gz", 1_936_861, "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"),
+        ("tinylid.bin", tiny + "tinylid.bin.gz", 3_878_012, "3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79"),
+        ("translate.gguf", "https://huggingface.co/LiquidAI/LFM2-350M-ENJP-MT-GGUF/resolve/main/LFM2-350M-ENJP-MT-Q5_K_M.gguf", 260_000_000, ""),
     ]
 
     static func download(to folder: URL, _ progress: @escaping @Sendable (Double) -> Void) async throws {
@@ -32,7 +34,7 @@ struct JapaneseFiles {
         for f in all {
             let to = folder.appending(path: f.name), share = Double(f.bytes) / total, start = before
             if !FileManager.default.fileExists(atPath: to.path) {
-                let got = try await Fetch.file(URL(string: f.from)!) { progress(start + share * $0) }
+                let got = try await Fetch.file([f.from] + (f.sum.isEmpty ? [] : [second + f.name + ".gz"]), sum: f.sum) { progress(start + share * $0) }
                 defer { try? FileManager.default.removeItem(at: got) }
                 let part = folder.appending(path: f.name + ".part")
                 try? FileManager.default.removeItem(at: part)
@@ -68,20 +70,29 @@ final class Fetch: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let tell: @Sendable (Double) -> Void
     private var done: CheckedContinuation<URL, Error>?
     private init(_ t: @escaping @Sendable (Double) -> Void) { tell = t }
-    static func file(_ u: URL, _ progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+    /// Downloads a file, in turn from each of the places that have it, until it arrives with the right checksum.
+    static func file(_ places: [String], sum: String, _ progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         var resume: Data?, last: Error = Failure("no answer")
-        for attempt in 0 ..< 5 { // mobile connections break: go on where it stopped
+        for attempt in 0 ..< 10 { // mobile connections break, and servers are sometimes too busy
+            let u = URL(string: places[attempt % places.count])!
+            if places.count > 1 { resume = nil }
             let f = Fetch(progress), s = URLSession(configuration: .default, delegate: f, delegateQueue: nil)
             defer { s.finishTasksAndInvalidate() }
             do {
-                return try await withCheckedThrowingContinuation { c in
+                let got: URL = try await withCheckedThrowingContinuation { c in
                     f.done = c
                     (resume.map { s.downloadTask(withResumeData: $0) } ?? s.downloadTask(with: u)).resume()
                 }
+                if !sum.isEmpty, SHA256.hash(data: try Data(contentsOf: got)).map({ String(format: "%02x", $0) }).joined() != sum {
+                    try? FileManager.default.removeItem(at: got)
+                    throw Failure("a downloaded file is damaged")
+                }
+                return got
             } catch {
                 last = error
                 resume = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
-                try await Task.sleep(for: .seconds(attempt + 1))
+                Log.write("download: \(error.localizedDescription)")
+                try await Task.sleep(for: .seconds(min(1 << attempt, 20)))
             }
         }
         throw last
