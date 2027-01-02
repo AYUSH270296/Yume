@@ -52,6 +52,8 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [ ] Training a model of our own, only if the test shows that nothing existing is good enough
 
 **Ideas for later**
+- [ ] Let the translator see the lines before, so that it knows who speaks (a man was made to say "I'm a good girl"). Measure it first
+- [ ] Notice text that is part of the picture, and move out of its way
 - [ ] The Yume icon on the player window and in the taskbar, instead of mpv's own
 - [ ] The computer makes the subtitles, the phone only plays them
 
