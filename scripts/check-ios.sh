@@ -95,6 +95,15 @@ for how in auto mpv; do
 done
 # Apple's player gives up in the middle of a video: mpv must take over with sound and picture.
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -break-apple -pair http://127.0.0.1:8125/pic.mp4 http://127.0.0.1:8125/snd.mp4; sleep 32; shot change; echo "== change"; cat "$DOCS/log.txt"
+# Channels in a picture format that Apple's player plays as sound only. mpv has to show them, and after a change of channel, too.
+(cd "$W"; rm -rf tv2; mkdir tv2; cd tv2; source "$ROOT/scripts/channels.sh"); python3 "$ROOT/scripts/channels.py" "$W/tv2/tv" 8126 & CH=$!
+for c in hevc/live.m3u8 hevc.ts mpeg2.ts interlaced.ts; do
+  N=channel-$(echo $c | tr '/.' '--')
+  xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -link "http://127.0.0.1:8126/$c"; sleep 30; shot "$N"; echo "== $N"; cat "$DOCS/log.txt"
+  V=$(ffmpeg -hide_banner -i "$OUT/$N.png" -vf "crop=iw/3:ih/3,signalstats,metadata=print" -f null - 2>&1 | sed -n 's/.*YAVG=//p' | head -1); echo "light of $N: $V"
+  [ "${V%%.*}" -gt 30 ] || { echo "No picture from $N."; BAD=1; }
+done
+kill $CH || true
 L=$(ffmpeg -hide_banner -i "$OUT/change.png" -vf "crop=iw/3:ih/3,signalstats,metadata=print" -f null - 2>&1 | sed -n 's/.*YAVG=//p' | head -1); echo "light after the change: $L"
 [ "${L%%.*}" -gt 30 ] || { echo "The screen stays black when mpv takes over."; BAD=1; }
 kill $RANGES || true
