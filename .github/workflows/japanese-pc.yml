@@ -8,7 +8,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           source scripts/versions.sh && pip install -q --break-system-packages "ziglang==$ZIG" pyopenjtalk-plus numpy
-          mkdir -p out; cp scripts/try-japanese.py out/
+          mkdir -p out; cp scripts/try-japanese.py scripts/try-text.py desktop/assets/words.txt out/
           scripts/japanese-pc.sh windows "$PWD/out/japanese.exe"
           python3 scripts/speak.py out
       - uses: actions/upload-artifact@v4
@@ -20,6 +20,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: japanese-windows, path: out }
       - run: cd out; python try-japanese.py japanese.exe models speech.wav speech-band.wav
+      - run: cd out; python try-text.py japanese.exe models
   mac:
     runs-on: macos-15-intel
     steps:
@@ -27,4 +28,4 @@ jobs:
       - run: |
           python3 -m venv venv && venv/bin/pip install -q pyopenjtalk-plus numpy && venv/bin/python scripts/speak.py .
           scripts/japanese-pc.sh x86_64 "$PWD/japanese"
-          python3 scripts/try-japanese.py ./japanese models speech.wav speech-band.wav && python3 scripts/try-text.py ./japanese models
+          cp desktop/assets/words.txt scripts/; python3 scripts/try-japanese.py ./japanese models speech.wav speech-band.wav && python3 scripts/try-text.py ./japanese models

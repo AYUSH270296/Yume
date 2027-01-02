@@ -236,7 +236,7 @@ int main(int c, char **v) {
   puts("ready"); fflush(stdout);
   char head[4000];
   if (c > 2 && !strcmp(v[2], "text")) { // for tests: translates lines of text
-    while (fgets(head, sizeof head, stdin)) { head[strcspn(head, "\r\n")] = 0; printf("%s\n", tr.english(head).c_str()); fflush(stdout); }
+    while (fgets(head, sizeof head, stdin)) { head[strcspn(head, "\r\n")] = 0; printf("%s\n", tr.english(known_words.meant(head)).c_str()); fflush(stdout); }
     return 0;
   }
   while (fgets(head, sizeof head, stdin)) {
