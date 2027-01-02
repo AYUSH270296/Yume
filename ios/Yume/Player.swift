@@ -161,6 +161,7 @@ final class Player: ObservableObject {
         if smooth { media.preferredMaximumResolution = CGSize(width: 1920, height: 1080) } // more would only warm the phone
         if relay != nil || smooth { media.add(frames) }
         let p = AVPlayer()
+        p.allowsExternalPlayback = false // otherwise a television takes the bare video, without the lines
         if smooth { p.appliesMediaSelectionCriteriaAutomatically = false } // the original sound, not one translated by a machine. Must come before the video.
         p.replaceCurrentItem(with: media)
         p.automaticallyWaitsToMinimizeStalling = true

@@ -29,7 +29,27 @@ if [ $PART = look ]; then # upright and sideways, until the boards must be there
   xcrun simctl launch --terminate-running-process "$ID" $APP; for i in 1 2 3 4 5 6; do sleep 1; shot "upright$i"; done; sleep 25; shot upright-end
   xcrun simctl launch --terminate-running-process "$ID" $APP -demo old.mp4; sleep 30; shot room-upright
   xcrun simctl launch --terminate-running-process "$ID" $APP -demo old.mp4 -landscape; sleep 30; shot room-sideways
-  xcrun simctl launch --terminate-running-process "$ID" $APP -demo bars.mp4 -landscape; sleep 40; shot bars-sideways; cat "$DOCS/log.txt" || true; exit 0
+  xcrun simctl launch --terminate-running-process "$ID" $APP -demo bars.mp4 -landscape; sleep 40; shot bars-sideways
+  xcrun simctl launch --terminate-running-process "$ID" $APP -demo old.mp4 -landscape -tv; sleep 35; shot tv-sideways
+  xcrun simctl launch --terminate-running-process "$ID" $APP -demo old.mp4 -landscape -remote; sleep 35; shot remote-sideways
+  # A television attached to the simulator: does the app give it a picture of its own?
+  open -a Simulator; sleep 20
+  osascript <<'AS' || true
+tell application "Simulator" to activate
+tell application "System Events" to tell process "Simulator"
+  set m to menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1
+  log (name of menu items of m) as list
+  repeat with i in menu items of m
+    if name of i contains "1080" then
+      click i
+      exit repeat
+    end if
+  end repeat
+end tell
+AS
+  xcrun simctl launch --terminate-running-process "$ID" $APP -demo old.mp4; sleep 45; shot television-phone
+  xcrun simctl io "$ID" screenshot --display=external "$OUT/television-screen.png" || true
+  cat "$DOCS/log.txt" || true; exit 0
 fi
 xcrun simctl launch "$ID" $APP -$MODEL; sleep 8; shot start
 for i in $(seq 1 120); do grep -qE "works on|Japanese engine" "$DOCS/log.txt" && break; sleep 5; done; cat "$DOCS/log.txt"

@@ -41,6 +41,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIAppFonts: [pen.ttf]
         UILaunchScreen: { UIColorName: Night }
+        # A screen of its own on a television, while the phone shares its screen
+        UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: true, UISceneConfigurations: {} }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIFileSharingEnabled: true

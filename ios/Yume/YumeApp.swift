@@ -3,12 +3,14 @@ import UniformTypeIdentifiers
 
 @main
 struct YumeApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     init() { Inbox.empty(); Log.begin(); Log.write("Yume \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "") on iOS \(UIDevice.current.systemVersion)") }
     var body: some Scene { WindowGroup { RootView().preferredColorScheme(.dark).tint(Look.leaf) } }
 }
 
 @MainActor
 final class Home: ObservableObject {
+    static let shared = Home() // the phone and the television show the same
     let player = Player()
     let models = Models()
     lazy var subs = Subtitler(player: player, models: models)
@@ -17,6 +19,9 @@ final class Home: ObservableObject {
     @Published var problem: String?
     @Published var channels = Playlist.load()
     @Published var showChannels = false
+    @Published var tv = false                     // a television shows the picture
+    @Published var guest: Guest?                  // the lady, where the picture is
+    @Published var scene: TheatreView.Scene?      // the story stage
 
     @Published private(set) var zap = Zap()
     /// The name of what comes next, until it is open.
@@ -53,7 +58,12 @@ final class Home: ObservableObject {
         if playing { subs.stop() }
         player.replacing = { [weak self] i in self?.subs.stop(); self?.player.open(i); self?.subs.start(i) }
         player.open(item); subs.start(item); playing = player.item != nil; if !playing { problem = player.problem } }
-    func close() { zapping?.cancel(); coming = nil; last = nil; subs.stop(); player.close(); playing = false; Inbox.empty() }
+    func close() { zapping?.cancel(); coming = nil; last = nil; guest = nil; scene = nil; subs.stop(); player.close(); playing = false; Inbox.empty() }
+    func leave(_ s: TheatreView.Scene) {
+        guard scene == s else { return }
+        scene = nil
+        if s == .leave { close() } else { player.covered = false }
+    }
     /// Starts the same thing again, for example with another player.
     func again() { if let i = player.item { subs.stop(); player.open(i); subs.start(i) } }
 
@@ -94,12 +104,13 @@ final class Home: ObservableObject {
 }
 
 struct RootView: View {
-    @StateObject private var home = Home()
+    @ObservedObject private var home = Home.shared
     @Environment(\.scenePhase) private var phase
     var body: some View {
         ZStack {
             StartView(home: home, models: home.models)
-            if home.playing { PlayerView(home: home, player: home.player, subs: home.subs, models: home.models).transition(.opacity) }
+            if Log.testing, CommandLine.arguments.contains("-tv") { TelevisionView(home: home, player: home.player, subs: home.subs) } // for the automatic check, which has no television
+            else if home.playing { PlayerView(home: home, player: home.player, subs: home.subs, models: home.models).transition(.opacity) }
         }
         .animation(.easeInOut(duration: 0.3), value: home.playing)
         .onChange(of: phase) { _, p in
@@ -115,6 +126,7 @@ struct RootView: View {
     private func demo() async {
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-player"), a.count > i + 1 { UserDefaults.standard.set(a[i + 1], forKey: "player") }
+        if a.contains("-remote") || a.contains("-tv") { home.tv = true }
         if a.contains("-japanese") { home.models.get(.japanese) }
         if a.contains("-light") { home.models.get(.light) }
         if a.contains("-small") { home.models.get(.small) }

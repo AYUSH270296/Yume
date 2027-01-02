@@ -3,24 +3,15 @@ import SwiftUI
 /// When a decoration appears.
 enum When: String { case auto, always, never }
 
-struct PlayerView: View {
+/// What one came for: the video, in its room or alone, with its lines. The phone shows it, or the television.
+struct Picture: View {
     @ObservedObject var home: Home
     @ObservedObject var player: Player
     @ObservedObject var subs: Subtitler
-    @ObservedObject var models: Models
-    @State private var controls = true
-    @State private var hide: Task<Void, Never>?
-    @State private var drag: Double?
-    @State private var menu = false
+    var low: CGFloat = 14 // how much of the lower edge is taken, by buttons for example
+    var big = false       // on a television
     @AppStorage("look.room") private var room = When.auto
-    @AppStorage("look.theatre") private var theatre = When.auto
     @AppStorage("subs.size") private var size = 1.0
-    @AppStorage("visitors") private var visitors = true
-    @State private var guest: Guest?
-    @State private var scene: TheatreView.Scene?
-    @State private var greeted = false
-    private var period: Bool { theatre == .always || theatre == .auto && player.item.map(Shows.isPeriod) == true }
-
     // The glass of the television, as parts of the picture of the room.
     private let glass = CGRect(x: 0.232, y: 0.055, width: 0.480, height: 0.640)
 
@@ -41,39 +32,10 @@ struct PlayerView: View {
                     .frame(width: shape.width / (1 - 2 * player.bars.x), height: shape.height / (1 - 2 * player.bars.y))
                     .frame(width: shape.width, height: shape.height).clipped().frame(width: place.width, height: place.height)
                     .clipShape(.rect(cornerRadius: inRoom ? place.height * 0.045 : 0)).offset(x: place.minX, y: place.minY)
-                if let guest { GuestView(guest: guest) { self.guest = nil } }
+                if let guest = home.guest { GuestView(guest: guest) { home.guest = nil } }
                 caption(place, g).allowsHitTesting(false) // in front of her: nothing may cover a line
             }
-            .contentShape(.rect)
-            .onTapGesture(count: 2) { p in player.skip(p.x < g.size.width / 2 ? -10 : 10) }
-            .onTapGesture { show(!controls) }
-            .overlay { if controls || player.problem != nil { panel(g) } }
         }
-        .ignoresSafeArea()
-        .statusBarHidden()
-        .persistentSystemOverlays(controls ? .automatic : .hidden)
-        .background(.black)
-        .overlay { if let scene { TheatreView(scene: scene) { leave(scene) }.id(scene) } }
-        .onAppear {
-            show(true)
-            if period { scene = .begin; player.covered = true }
-        }
-        .onChange(of: player.audioTracks.isEmpty) { _, none in // the video has opened
-            guard !none, !greeted, visitors, !period, let item = player.item else { return }
-            greeted = true
-            Task { try? await Task.sleep(for: .seconds(1)); guest = Shows.guest(for: item, duration: player.duration) }
-        }
-        .onChange(of: player.ended) { _, end in
-            guard end else { return }
-            if period { scene = .end } else if visitors { guest = .says("The end already?\nSweet dreams!") }
-        }
-        .sheet(isPresented: $menu) { OptionsView(home: home, player: player, subs: subs, models: models, room: $room, theatre: $theatre, visitors: $visitors, size: $size).presentationDetents([.medium, .large]) }
-    }
-
-    private func leave(_ s: TheatreView.Scene) {
-        guard scene == s else { return }
-        scene = nil
-        if s == .leave { home.close() } else { player.covered = false }
     }
 
     /// Sideways the whole room fills the screen. Upright, one sits closer to the television.
@@ -97,23 +59,72 @@ struct PlayerView: View {
         // Where the picture really is, so that lines sit on it rather than below it.
         let h = min(place.height, pictureSize(place.size).height)
         let bottom = place.midY + h / 2
-        let points = max(15, min(place.width / 30, 26)) * size
+        let points = (big ? g.size.height * (place.width < g.size.width ? 0.044 : 0.058) : max(15, min(place.width / 30, 26))) * size
         return VStack(spacing: 6) {
-            if let n = subs.note { Text(n).font(.footnote).padding(.horizontal, 12).padding(.vertical, 6).background(Look.night.opacity(0.75), in: .capsule) }
+            if let n = subs.note { Text(n).font(big ? .system(size: g.size.height * 0.028) : .footnote).padding(.horizontal, 12).padding(.vertical, 6).background(Look.night.opacity(0.75), in: .capsule) }
             if !subs.text.isEmpty {
                 Text(subs.text).font(.system(size: points, weight: .semibold)).multilineTextAlignment(.center).foregroundStyle(.white)
                     .shadow(color: .black, radius: 1, x: 1, y: 1).shadow(color: .black, radius: 3)
             }
         }
         .frame(width: max(place.width * 0.92, 1)).frame(maxHeight: .infinity, alignment: .bottom)
-        .frame(height: max(min(bottom, g.size.height - (controls ? 96 : 14)) - h * 0.04, 1), alignment: .bottom)
+        .frame(height: max(min(bottom, g.size.height - low) - h * 0.04, 1), alignment: .bottom)
         .offset(x: place.minX + place.width * 0.04)
+    }
+}
+
+struct PlayerView: View {
+    @ObservedObject var home: Home
+    @ObservedObject var player: Player
+    @ObservedObject var subs: Subtitler
+    @ObservedObject var models: Models
+    @State private var controls = true
+    @State private var hide: Task<Void, Never>?
+    @State private var drag: Double?
+    @State private var menu = false
+    @AppStorage("look.room") private var room = When.auto
+    @AppStorage("look.theatre") private var theatre = When.auto
+    @AppStorage("subs.size") private var size = 1.0
+    @AppStorage("visitors") private var visitors = true
+    @State private var greeted = false
+    private var period: Bool { theatre == .always || theatre == .auto && player.item.map(Shows.isPeriod) == true }
+
+    var body: some View {
+        GeometryReader { g in
+            Group {
+                if home.tv { RemoteView(player: player, subs: subs) } else { Picture(home: home, player: player, subs: subs, low: controls ? 96 : 14) }
+            }
+            .contentShape(.rect)
+            .onTapGesture(count: 2) { p in player.skip(p.x < g.size.width / 2 ? -10 : 10) }
+            .onTapGesture { show(home.tv || !controls) }
+            .overlay { if controls || player.problem != nil { panel(g) } }
+        }
+        .ignoresSafeArea()
+        .statusBarHidden()
+        .persistentSystemOverlays(controls ? .automatic : .hidden)
+        .background(.black)
+        .overlay { if let scene = home.scene, !home.tv { TheatreView(scene: scene) { home.leave(scene) }.id(scene) } }
+        .onChange(of: home.tv) { show(true) }
+        .onAppear {
+            show(true)
+            if period { home.scene = .begin; player.covered = true }
+        }
+        .onChange(of: player.audioTracks.isEmpty) { _, none in // the video has opened
+            guard !none, !greeted, visitors, !period, let item = player.item else { return }
+            greeted = true
+            Task { try? await Task.sleep(for: .seconds(1)); home.guest = Shows.guest(for: item, duration: player.duration) }
+        }
+        .onChange(of: player.ended) { _, end in
+            guard end else { return }
+            if period { home.scene = .end } else if visitors { home.guest = .says("The end already?\nSweet dreams!") }
+        }
+        .sheet(isPresented: $menu) { OptionsView(home: home, player: player, subs: subs, models: models, room: $room, theatre: $theatre, visitors: $visitors, size: $size).presentationDetents([.medium, .large]) }
     }
 
     private func show(_ on: Bool) {
         withAnimation(.easeOut(duration: 0.2)) { controls = on }
         hide?.cancel()
-        guard on else { return }
+        guard on, !home.tv else { return } // on a remote, the buttons stay
         hide = Task {
             try? await Task.sleep(for: .seconds(3.5))
             if !Task.isCancelled, drag == nil, player.wantsToPlay, player.problem == nil { withAnimation(.easeOut(duration: 0.4)) { controls = false } }
@@ -123,7 +134,7 @@ struct PlayerView: View {
     private func panel(_ g: GeometryProxy) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 18) {
-                button("xmark", "Close") { if period && !player.ended && player.problem == nil { player.covered = true; scene = .leave } else { home.close() } }
+                button("xmark", "Close") { if period && !player.ended && player.problem == nil { player.covered = true; home.scene = .leave } else { home.close() } }
                 Text(home.coming ?? player.item?.title ?? "").font(Look.pen(20)).lineLimit(1)
                 Spacer()
                 button(player.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", "Fill the screen") { player.fill.toggle(); show(true) }
