@@ -1,7 +1,8 @@
 """How well is singing written down? Usage: singing.py folder model...
 The folder holds JSUT-song by Shinnosuke Takamichi and others: 27 Japanese children's songs, and labels with every sound in them.
 The recordings are for research and may not be passed on, so only numbers are kept. What a model writes is turned back into sounds
-and compared with what was sung. A model is a ggml file of whisper.cpp, or tinyasr@on,off with the limits of its voice detector."""
+and compared with what was sung. A model is a ggml file of whisper.cpp, or tinyasr@on,off with the limits of its
+voice detector, or tinyasr@on,off@on,off,gap,most,1 to cut the recording first, as the iPhone app does."""
 import json, os, pathlib, re, subprocess, sys, time, unicodedata, urllib.request
 import numpy as np, pyopenjtalk, soundfile as sf
 
@@ -51,7 +52,7 @@ table = ["| Model | Alone | Band | Loud band | Nothing written | Seconds per son
 for model in args[1:]:
     began = time.time()
     if model.startswith("tinyasr"):
-        env = dict(os.environ, **({"TINY_VAD": model.split("@")[1]} if "@" in model else {}))
+        env = dict(os.environ, **dict(zip(("TINY_VAD", "CUT"), model.split("@")[1:])))
         out = subprocess.run(["work/tiny/hear", "work/tiny/ja.tzf", "work/tiny/vad.onnx", "4"] + [i["file"] for i in items], check=True, capture_output=True, text=True, env=env).stdout.splitlines()
         heard, d = [], json.JSONDecoder()
         for l in out:

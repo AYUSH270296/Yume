@@ -19,7 +19,9 @@ for f in CommandLine.arguments.dropFirst() {
         let (cues, _) = try await e.transcribe(x, language: "ja", translate: true, hurry: false, music: music)
         print("FILE", f, "music", music, "language", who?.code ?? "-", who?.sure ?? 0)
         for c in cues { print(String(format: "CUE   [%.1f-%.1f] ", c.start, c.end) + c.text) }
-        if f.contains("speech") && !cues.contains(where: { $0.text.contains("Kyoto") }) { bad = true }
+        let all = cues.map(\.text).joined(separator: " ")
+        // Every sentence has to be there: TinyASR skips some when it gets several at once.
+        for w in f.contains("fast") ? ["Kyoto", "train"] : f.contains("speech") ? ["evening", "cold", "tea", "Kyoto"] : [] where !all.contains(w) { bad = true; print("MISSING", w) }
         if f.contains("music") && !cues.isEmpty { bad = true }
     }
 }

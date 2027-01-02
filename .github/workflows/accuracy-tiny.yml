@@ -16,8 +16,8 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q unbabel-comet sacrebleu soundfile "setuptools<81"
-          mkdir -p work/tiny heard && git clone -q --depth 1 --filter=blob:none --sparse https://github.com/dkaraush/tinyasr.git work/tinyasr
-          cd work/tinyasr && git sparse-checkout set src include && git log -1 --format='tinyasr %h %ad' && cargo build -q --release --features c-api && cd ../..
+          mkdir -p work/tiny heard && source scripts/versions.sh && git clone -q --filter=blob:none --sparse https://github.com/dkaraush/tinyasr.git work/tinyasr
+          cd work/tinyasr && git sparse-checkout set src include && git checkout -q "$TINYASR" && git apply ../../scripts/tinyasr.patch && git log -1 --format='tinyasr %h %ad' && cargo build -q --release --features c-api && cd ../..
           for f in ja.tzf silero_vad.onnx; do curl -sfL "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/$f.gz" | gunzip > "work/tiny/$f"; done; mv work/tiny/silero_vad.onnx work/tiny/vad.onnx; ls -la work/tiny
           gcc -O2 -Iwork/tinyasr/include accuracy/tinyasr.c work/tinyasr/target/release/libtinyasr.a -lpthread -ldl -lm -o work/tiny/hear
       - run: python accuracy/listen.py tinyasr transcribe heard/tinyasr.json

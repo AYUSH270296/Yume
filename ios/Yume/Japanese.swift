@@ -202,10 +202,10 @@ final class Japanese: Listener, @unchecked Sendable {
     struct Line { var text: String; let start: Double; var end: Double }
 
     /// What TinyASR returns, put together into sentences.
-    static func sentences(_ json: [String], music: Bool) -> [Line] {
-        struct Word: Decodable { let text: String; let start, end: Double }
+    private struct Word: Decodable { let text: String; let start, end: Double }
+    private static func sentences(_ words: [Word], music: Bool) -> [Line] {
         var out: [Line] = []
-        for w in json.flatMap({ (try? JSONDecoder().decode([Word].self, from: Data($0.utf8))) ?? [] }) {
+        for w in words {
             let t = w.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
             if t.isEmpty { continue }
             if var l = out.last, let c = l.text.last, !"。！？!?…".contains(c), w.start - l.end < 0.8, l.text.count + t.count < 60 {
@@ -220,16 +220,27 @@ final class Japanese: Listener, @unchecked Sendable {
     func transcribe(_ x: [Float], language: String, translate: Bool, hurry: Bool, music: Bool) async throws -> (cues: [Cue], complete: Bool) {
         let began = Date()
         let (lines, heard) = try await run { me -> Result<([Line], Double), Failure> in
+            // Each utterance is heard alone: with several sentences and pauses in one piece TinyASR skips some of them.
             // The voice detector knows talking, not singing. So for music everything is heard.
-            tinyasr_set_vad(me.ear, music ? 0 : 0.3, music ? 0 : 0.2)
-            var error = [CChar](repeating: 0, count: 512), json: [String] = []
-            guard let f = tinyasr_file_new(me.ear, "ja", hurry ? 1 : 0, &error, error.count) else { return .failure(Failure(String(cString: error))) }
-            defer { tinyasr_file_free(f) }
-            tinyasr_file_push(f, x, x.count)
-            while let w = tinyasr_file_next(f) { json.append(String(cString: w)) }
-            tinyasr_file_finish(f)
-            while let w = tinyasr_file_next(f) { json.append(String(cString: w)) }
-            return .success((Self.sentences(json, music: music), Date().timeIntervalSince(began)))
+            var error = [CChar](repeating: 0, count: 512), words: [Word] = [], cuts = [UInt32](repeating: 0, count: 200)
+            let n = tinyasr_utterances(me.ear, x, x.count, 0.3, 0.2, 0.4, music ? 10 : 12, music ? 1 : 0, &cuts, 100)
+            tinyasr_set_vad(me.ear, music ? 0 : 0.1, music ? 0 : 0.05)
+            for i in 0..<n {
+                let a = Int(cuts[2 * i]), b = min(Int(cuts[2 * i + 1]), x.count)
+                guard b > a else { continue }
+                guard let f = tinyasr_file_new(me.ear, "ja", hurry ? 1 : 0, &error, error.count) else { return .failure(Failure(String(cString: error))) }
+                defer { tinyasr_file_free(f) }
+                var json: [String] = []
+                x.withUnsafeBufferPointer { p in tinyasr_file_push(f, p.baseAddress! + a, b - a) }
+                while let w = tinyasr_file_next(f) { json.append(String(cString: w)) }
+                tinyasr_file_finish(f)
+                while let w = tinyasr_file_next(f) { json.append(String(cString: w)) }
+                let from = Double(a) / Double(rate), to = Double(b) / Double(rate)
+                for w in json.flatMap({ (try? JSONDecoder().decode([Word].self, from: Data($0.utf8))) ?? [] }) {
+                    words.append(Word(text: w.text, start: from + w.start, end: min(from + w.end, to)))
+                }
+            }
+            return .success((Self.sentences(words, music: music), Date().timeIntervalSince(began)))
         }.get()
         let limit = Double(x.count) / Double(rate)
         var cues: [Cue] = []

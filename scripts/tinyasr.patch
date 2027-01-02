@@ -1,22 +1,27 @@
 diff --git a/include/tinyasr.h b/include/tinyasr.h
-index 2e97db7..18a0171 100644
+index 2e97db7..954df88 100644
 --- a/include/tinyasr.h
 +++ b/include/tinyasr.h
-@@ -124,6 +124,9 @@ const char *tinyasr_lang(const tinyasr_models *m, uint32_t i);
+@@ -124,6 +124,14 @@ const char *tinyasr_lang(const tinyasr_models *m, uint32_t i);
  typedef void (*tinyasr_task)(void *ctx, size_t i);
  typedef void (*tinyasr_parallel_for)(void *user, size_t n, tinyasr_task task, void *ctx);
  void tinyasr_set_threads(tinyasr_models *m, uint32_t threads);
 +/* Added by Yume: the limits of the voice detector, while no session or file is running. 0, 0: everything is heard, which
 + * singing needs. */
 +void tinyasr_set_vad(tinyasr_models *m, float on, float off);
++/* Added by Yume: where to cut a recording, as pairs of first and last sample; returns how many (at most cap). With several
++ * sentences and pauses in one piece the recognizer sometimes skips the earlier ones. all = 0: stretches with a voice, joined
++ * over pauses shorter than gap seconds; all = 1, for singing: everything, cut where a voice is least likely. */
++size_t tinyasr_utterances(const tinyasr_models *m, const float *pcm, size_t n, float on, float off, float gap, float most, int all,
++                          uint32_t *pairs, size_t cap);
  void tinyasr_set_parallel_for(tinyasr_models *m, tinyasr_parallel_for parallel_for, void *user, uint32_t threads);
  
  /* Live audio. lang: the one language to recognize in: a code of tinyasr_lang (any case), or a plain language the model
 diff --git a/src/ffi.rs b/src/ffi.rs
-index 4d4f8cc..545a936 100644
+index 4d4f8cc..e2a2a39 100644
 --- a/src/ffi.rs
 +++ b/src/ffi.rs
-@@ -331,6 +331,15 @@ pub unsafe extern "C" fn tinyasr_set_threads(m: *mut Models, threads: u32) {
+@@ -331,6 +331,30 @@ pub unsafe extern "C" fn tinyasr_set_threads(m: *mut Models, threads: u32) {
      let _ = (m, threads);
  }
  
@@ -29,14 +34,29 @@ index 4d4f8cc..545a936 100644
 +    }
 +}
 +
++/// Where to cut a recording. See `Models::utterances`.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_utterances(m: *const Models, pcm: *const f32, n: usize, on: f32, off: f32, gap: f32, most: f32, all: i32, pairs: *mut u32, cap: usize) -> usize {
++    // SAFETY: m is null or came from tinyasr_load, pcm has n floats and pairs has room for 2 * cap numbers.
++    let Some(m) = (unsafe { m.as_ref() }) else { return 0 };
++    let cuts = m.utterances(unsafe { samples(pcm, n) }, on, off, gap, most, all != 0);
++    for (i, c) in cuts.iter().take(cap).enumerate() {
++        unsafe {
++            *pairs.add(2 * i) = c.0 as u32;
++            *pairs.add(2 * i + 1) = c.1 as u32;
++        }
++    }
++    cuts.len().min(cap)
++}
++
  /// A task of a parallel step: the host's parallel-for calls it with `ctx` and each index.
  pub type Task = unsafe extern "C" fn(ctx: *mut core::ffi::c_void, i: usize);
  /// The host's parallel-for: call `task(ctx, i)` for every i in 0..n (any threads, any order, possibly at the same time),
 diff --git a/src/lib.rs b/src/lib.rs
-index 1928d30..e124695 100644
+index 1928d30..9f57dfa 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -207,6 +207,13 @@ impl Models {
+@@ -207,6 +207,81 @@ impl Models {
          self.exec = (threads > 1).then(|| alloc::sync::Arc::new(par::Exec::Pool(par::Pool::new(threads))));
      }
  
@@ -45,6 +65,74 @@ index 1928d30..e124695 100644
 +    pub fn set_vad(&mut self, on: f32, off: f32) {
 +        self.asr.vad_on = on.clamp(0.0, 1.0);
 +        self.asr.vad_off = off.clamp(0.0, self.asr.vad_on);
++    }
++
++    /// Where to cut a recording, as (first, last) samples. With several sentences and pauses in one piece the recognizer
++    /// sometimes skips the earlier ones, so each utterance should be recognized alone. Talking (`all` false): stretches
++    /// with a voice, joined over pauses shorter than `gap` seconds. Singing (`all` true): everything, cut where a voice is
++    /// least likely. Nothing is longer than `most` seconds.
++    pub fn utterances(&self, x: &[f32], on: f32, off: f32, gap: f32, most: f32, all: bool) -> Vec<(usize, usize)> {
++        let (step, secs) = (vad::CHUNK, vad::CHUNK as f32 / 16000.0);
++        let mut st = vad::VadState::new();
++        let p: Vec<f32> = x.chunks_exact(step).map(|c| self.vad.chunk(&mut st, c)).collect();
++        let n = p.len();
++        if n == 0 {
++            return Vec::new();
++        }
++        let mut parts: Vec<(usize, usize)> = Vec::new();
++        let (mut inside, mut from) = (false, 0);
++        for i in 0..=n {
++            let now = i < n && (p[i] > on || (inside && p[i] > off));
++            if now && !inside {
++                from = i;
++            } else if !now && inside {
++                match parts.last_mut() {
++                    Some(l) if ((from - l.1) as f32) * secs < gap => l.1 = i,
++                    _ => parts.push((from, i)),
++                }
++            }
++            inside = now;
++        }
++        if all {
++            // Talking over music is cut like talking; what lies between, where the detector may have missed singing, is
++            // heard too: on its own when it is long, else shared by its neighbours.
++            let own = (2.0 / secs) as usize;
++            let mut cuts = alloc::vec![0];
++            for k in 0..=parts.len() {
++                let a = if k > 0 { parts[k - 1].1 } else { 0 };
++                let b = parts.get(k).map_or(n, |q| q.0);
++                if b - a >= own {
++                    cuts.extend([a, b]);
++                } else if k > 0 && k < parts.len() {
++                    cuts.push((a + b) / 2);
++                }
++            }
++            cuts.push(n);
++            cuts.dedup();
++            parts = cuts.windows(2).map(|w| (w[0], w[1])).collect();
++        } else {
++            // a little room around each, but never into the next one
++            let room = (0.3 / secs) as usize;
++            let bare = parts.clone();
++            for (k, q) in parts.iter_mut().enumerate() {
++                let lo = if k > 0 { (bare[k - 1].1 + q.0) / 2 } else { 0 };
++                let hi = bare.get(k + 1).map_or(n, |b| (b.0 + q.1) / 2);
++                *q = (q.0.saturating_sub(room).max(lo), (q.1 + room).min(hi));
++            }
++        }
++        let longest = ((most / secs) as usize).max(40);
++        let smooth = |i: usize| p[i.saturating_sub(3)..(i + 4).min(n)].iter().sum::<f32>();
++        let mut out = Vec::new();
++        for (mut a, b) in parts {
++            while b - a > longest {
++                let (lo, hi) = (a + longest * 2 / 5, (a + longest).min(b - 15));
++                let cut = (lo..hi).min_by(|&i, &j| smooth(i).total_cmp(&smooth(j))).unwrap_or(hi);
++                out.push((a * step, cut * step));
++                a = cut;
++            }
++            out.push((a * step, if b == n { x.len() } else { b * step }));
++        }
++        out
 +    }
 +
      /// Run the bigger steps through the host's parallel-for instead: `f(n, task)` must call `task(i)` for every i in
