@@ -23,6 +23,7 @@ M="$C/Resources/mpv.app/Contents"; cp "$ROOT/desktop/packaging/Yume.icns" "$M/Re
 /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Yume" "$M/Info.plist" || /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Yume" "$M/Info.plist"
 cp build/bin/whisper-server "$ROOT/desktop/packaging/Yume.icns" "$C/Resources/"; cp "$ROOT/desktop/packaging/Info.plist" "$C/"
 (cd "$ROOT/desktop" && CGO_ENABLED=0 GOOS=darwin GOARCH=$GOARCH go build -trimpath -ldflags "-s -w" -o "$W/$C/MacOS/Yume" .)
+chmod -R u+w stage/Yume.app # mpv comes with a write-protected file, from which nobody could take the quarantine mark
 # Not a paid Apple certificate: this only makes the app run on Apple silicon at all.
 codesign --force --sign - "$C/Resources/whisper-server"; codesign --force --deep --sign - stage/Yume.app
 ln -s /Applications stage/Applications; cp -R "$ROOT/desktop/licenses" stage/; cp "$ROOT/desktop/README.txt" "stage/READ ME FIRST.txt"
