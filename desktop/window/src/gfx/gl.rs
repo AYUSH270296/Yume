@@ -8,11 +8,14 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::num::NonZeroU32;
 use winit::{event_loop::ActiveEventLoop, raw_window_handle::HasWindowHandle, window::{Window, WindowAttributes}};
 
+#[derive(Clone, Copy)]
+struct Program { id: glow::Program, u: glow::UniformLocation, flip: glow::UniformLocation }
+
 struct Pic { id: glow::Texture, fbo: Option<glow::Framebuffer>, w: u32, h: u32, mip: bool }
 
 pub struct Gpu {
     gl: glow::Context, surface: Surface<WindowSurface>, context: PossiblyCurrentContext,
-    program: glow::Program, vao: glow::VertexArray, u: glow::UniformLocation, pics: Vec<Option<Pic>>, pub size: (u32, u32), target: Option<Tex>, time: f32,
+    programs: [Option<Program>; 12], vao: glow::VertexArray, pics: Vec<Option<Pic>>, pub size: (u32, u32), target: Option<Tex>, time: f32,
     /// There is no graphics card: the processor draws everything.
     pub weak: bool,
 }
@@ -46,27 +49,36 @@ impl Gpu {
         let gl = unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) };
         let s = window.inner_size();
         unsafe {
-            let program = gl.create_program().map_err(|x| e(&x))?;
-            let frag = format!("{HEAD}in vec2 uv; in vec2 at; out vec4 color;\n{SHADER}\nvoid main() {{ color = paint(uv, at, int(U[6].w)); }}");
-            for (kind, src) in [(glow::VERTEX_SHADER, VERTEX), (glow::FRAGMENT_SHADER, frag.as_str())] {
-                let sh = gl.create_shader(kind).map_err(|x| e(&x))?;
-                gl.shader_source(sh, src); gl.compile_shader(sh);
-                if !gl.get_shader_compile_status(sh) { return Err(gl.get_shader_info_log(sh)); }
-                gl.attach_shader(program, sh);
-            }
-            gl.link_program(program);
-            if !gl.get_program_link_status(program) { return Err(gl.get_program_info_log(program)); }
-            gl.use_program(Some(program));
-            for (i, n) in ["T0", "T1", "T2", "T3"].iter().enumerate() { gl.uniform_1_i32(gl.get_uniform_location(program, n).as_ref(), i as i32); }
-            let u = gl.get_uniform_location(program, "U").ok_or("no U")?;
             let name = gl.get_parameter_string(glow::RENDERER).to_lowercase();
             let weak = ["software", "llvmpipe", "swiftshader"].iter().any(|n| name.contains(n));
             let vao = gl.create_vertex_array().map_err(|x| e(&x))?;
             gl.bind_vertex_array(Some(vao));
-            let mut g = Gpu { gl, surface, context, program, vao, u, pics: vec![], size: (s.width, s.height), target: None, time: 0., weak };
+            let mut g = Gpu { gl, surface, context, programs: [None; 12], vao, pics: vec![], size: (s.width, s.height), target: None, time: 0., weak };
             g.texture(1, 1, &[255; 4], false);
+            for k in [0, 1, 2, 4, 9] { g.program(k)?; } // what the start screen needs
             Ok((g, window))
         }
+    }
+    fn program(&mut self, kind: usize) -> Result<Program, String> {
+        if let Some(p) = self.programs[kind] { return Ok(p); }
+        let gl = &self.gl;
+        let p = unsafe {
+            let id = gl.create_program()?;
+            let frag = format!("{HEAD}#define KIND {kind}\nin vec2 uv; in vec2 at; out vec4 color;\n{SHADER}\nvoid main() {{ color = paint(uv, at); }}");
+            for (what, src) in [(glow::VERTEX_SHADER, VERTEX), (glow::FRAGMENT_SHADER, frag.as_str())] {
+                let sh = gl.create_shader(what)?;
+                gl.shader_source(sh, src); gl.compile_shader(sh);
+                if !gl.get_shader_compile_status(sh) { return Err(gl.get_shader_info_log(sh)); }
+                gl.attach_shader(id, sh);
+            }
+            gl.link_program(id);
+            if !gl.get_program_link_status(id) { return Err(gl.get_program_info_log(id)); }
+            gl.use_program(Some(id));
+            for (i, n) in ["T0", "T1", "T2", "T3"].iter().enumerate() { gl.uniform_1_i32(gl.get_uniform_location(id, n).as_ref(), i as i32); }
+            Program { id, u: gl.get_uniform_location(id, "U").ok_or("no U")?, flip: gl.get_uniform_location(id, "flip").ok_or("no flip")? }
+        };
+        self.programs[kind] = Some(p);
+        Ok(p)
     }
     fn put(&mut self, p: Pic) -> Tex {
         if let Some(i) = self.pics.iter().skip(1).position(|x| x.is_none()) { self.pics[i + 1] = Some(p); return i + 1; }
@@ -137,15 +149,17 @@ impl Gpu {
             let (f, w, h) = match t.and_then(|t| self.pics[t].as_ref()) { Some(p) => (p.fbo, p.w, p.h), None => (None, self.size.0, self.size.1) };
             gl.bind_framebuffer(glow::FRAMEBUFFER, f);
             gl.viewport(0, 0, w as i32, h as i32);
-            gl.use_program(Some(self.program)); gl.bind_vertex_array(Some(self.vao)); // the player leaves its own behind
+            gl.bind_vertex_array(Some(self.vao)); // the player leaves its own behind
             gl.disable(glow::DEPTH_TEST); gl.disable(glow::CULL_FACE); gl.disable(glow::SCISSOR_TEST); gl.disable(glow::FRAMEBUFFER_SRGB);
             gl.color_mask(true, true, true, true);
             gl.enable(glow::BLEND); gl.blend_equation(glow::FUNC_ADD); gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
         }
     }
     pub fn draw(&mut self, q: &Quad) {
+        let Ok(p) = self.program(q.kind as usize) else { return };
         unsafe {
             let gl = &self.gl;
+            gl.use_program(Some(p.id));
             let (w, h) = match self.target.and_then(|t| self.pics[t].as_ref()) { Some(p) => (p.w, p.h), None => self.size };
             for (i, t) in q.tex.iter().enumerate() {
                 gl.active_texture(glow::TEXTURE0 + i as u32);
@@ -159,11 +173,13 @@ impl Gpu {
             }
             let mut u = [0f32; 28];
             for (i, v) in [q.at, q.part, q.tint, q.a, q.b, q.c, [w as f32, h as f32, self.time, q.kind as f32]].iter().enumerate() { u[i * 4..i * 4 + 4].copy_from_slice(v); }
-            gl.uniform_4_f32_slice(Some(&self.u), &u);
-            gl.uniform_1_f32(gl.get_uniform_location(self.program, "flip").as_ref(), if self.target.is_none() { -1.0 } else { 1.0 });
+            gl.uniform_4_f32_slice(Some(&p.u), &u);
+            gl.uniform_1_f32(Some(&p.flip), if self.target.is_none() { -1.0 } else { 1.0 });
             gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
         }
     }
+    /// Waits until everything is really drawn, for measuring.
+    pub fn finish(&self) { unsafe { self.gl.finish(); } }
     pub fn present(&mut self) { let _ = self.surface.swap_buffers(&self.context); }
     /// The window as it looks now, for checks.
     pub fn grab(&self) -> Vec<u8> {

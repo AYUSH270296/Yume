@@ -1,4 +1,4 @@
-// One program for everything Yume draws. Written once, for OpenGL and Direct3D.
+// Everything Yume draws: one small program for each KIND. Written once, for OpenGL and Direct3D.
 // U[0] where (pixels), U[1] which part of the picture, U[2] colour, U[3..5] extras, U[6] target width, height, time, kind
 #define WHERE U[0]
 #define PART U[1]
@@ -19,6 +19,7 @@ float grain(vec2 p) {
 // The picture on the old television fills its 4:3 glass; whatever is a little wider or taller is cut evenly.
 vec3 shown(vec2 uv) { return lin(TEXL(T0, clamp(B.xy + uv * B.zw, vec2(0.0, 0.0), vec2(1.0, 1.0))).rgb); }
 
+#if KIND == 8
 vec4 room(vec2 pos) {
     vec4 tv = A;                                  // left, top, right, bottom of the glass
     vec3 base3 = TEX(T1, pos).rgb;
@@ -60,54 +61,59 @@ vec4 room(vec2 pos) {
     }
     return vec4(enc(color), 1.0);
 }
+#endif
 
-vec4 paint(vec2 uv, vec2 at, int kind) {          // uv inside the picture, at from 0 to 1 over the drawn area
+vec4 paint(vec2 uv, vec2 at) {          // uv inside the picture, at from 0 to 1 over the drawn area
     vec4 o = vec4(0.0, 0.0, 0.0, 0.0);
-    if (kind == 0) o = TEX(T0, uv) * TINT;
-    if (kind == 1) {                              // a box with round corners (A.x) and soft edges (A.y)
-        vec2 h = WHERE.zw * 0.5, q = abs(at * WHERE.zw - h) - h + A.x + A.y;
-        float d = length(max(q, vec2(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - A.x;
-        o = TINT * (1.0 - smoothstep(-0.5 - A.y * 0.0, 0.5 + A.y, d));
+#if KIND == 0
+    o = TEX(T0, uv) * TINT;
+#endif
+#if KIND == 1  // a box with round corners (A.x) and soft edges (A.y)
+    vec2 h = WHERE.zw * 0.5, q = abs(at * WHERE.zw - h) - h + A.x + A.y;
+    float d = length(max(q, vec2(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - A.x;
+    o = TINT * (1.0 - smoothstep(-0.5 - A.y * 0.0, 0.5 + A.y, d));
+#endif
+#if KIND == 2  // the garden; the red in T1 is the pond, which ripples; A.y how dark, A.z how blurred
+    vec4 m = TEXL(T1, uv);
+    vec2 w = vec2(sin(uv.y * 420.0 - TIME * 1.5 + 5.0 * grain(uv * vec2(26.0, 60.0) + TIME * 0.15)), 0.0) * m.r * 0.0011;
+    vec3 c = vec3(0.0, 0.0, 0.0);
+    if (A.z > 0.0) { for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) c += TEXM(T0, uv + vec2(float(i) * 0.0016, float(j) * 0.0026), A.z).rgb / 25.0; } else c = TEX(T0, uv + w).rgb;
+    o = vec4(c * (1.0 - A.y), 1.0);
+#endif
+#if KIND == 4  // the master, breathing: A.y how deep, B where his body is
+    vec2 q = (at - B.xy) / B.zw; float body = clamp(1.0 - dot(q, q), 0.0, 1.0);
+    vec2 u = uv + vec2(0.0, A.y * body * body * PART.w);
+    o = TEX(T0, u) * TINT;
+#endif
+#if KIND == 6  // a small, soft copy
+    vec3 c = vec3(0.0, 0.0, 0.0);
+    for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) c += TEXL(T0, uv + (vec2(float(i), float(j)) - 1.5) * A.xy).rgb;
+    o = vec4(c / 16.0, 1.0);
+#endif
+#if KIND == 7  // glow around the picture, from the small copy
+    vec3 c = vec3(0.0, 0.0, 0.0); float s = 0.0;
+    for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) {
+        float g = exp(-float(i * i + j * j) / 8.0); c += TEXL(T0, clamp(uv + vec2(float(i), float(j)) * A.xy, B.xy, B.zw)).rgb * g; s += g;
     }
-    if (kind == 2) {                              // the garden; the red in T1 is the pond, which ripples; A.y how dark, A.z how blurred
-        vec4 m = TEXL(T1, uv);
-        vec2 w = vec2(sin(uv.y * 420.0 - TIME * 1.5 + 5.0 * grain(uv * vec2(26.0, 60.0) + TIME * 0.15)), 0.0) * m.r * 0.0011;
-        vec3 c = vec3(0.0, 0.0, 0.0);
-        if (A.z > 0.0) { for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) c += TEXM(T0, uv + vec2(float(i) * 0.0016, float(j) * 0.0026), A.z).rgb / 25.0; } else c = TEX(T0, uv + w).rgb;
-        o = vec4(c * (1.0 - A.y), 1.0);
-    }
-    if (kind == 4) {                              // the master, breathing: A.y how deep, B where his body is
-        vec2 q = (at - B.xy) / B.zw; float body = clamp(1.0 - dot(q, q), 0.0, 1.0);
-        vec2 u = uv + vec2(0.0, A.y * body * body * PART.w);
-        o = TEX(T0, u) * TINT;
-    }
-    if (kind == 6) {                              // a small, soft copy
-        vec3 c = vec3(0.0, 0.0, 0.0);
-        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) c += TEXL(T0, uv + (vec2(float(i), float(j)) - 1.5) * A.xy).rgb;
-        o = vec4(c / 16.0, 1.0);
-    }
-    if (kind == 7) {                              // glow around the picture, from the small copy
-        vec3 c = vec3(0.0, 0.0, 0.0); float s = 0.0;
-        for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) {
-            float g = exp(-float(i * i + j * j) / 8.0); c += TEXL(T0, clamp(uv + vec2(float(i), float(j)) * A.xy, B.xy, B.zw)).rgb * g; s += g;
-        }
-        o = vec4(c / s, 1.0) * TINT; o.a = 1.0;
-    }
-    if (kind == 8) o = room(at);
-    if (kind == 9) {                              // steam over the bowl
-        float y = 1.0 - at.y, x = at.x - 0.5 + 0.10 * y * sin(y * 5.0 - TIME * 1.1) + 0.05 * y * sin(y * 11.0 - TIME * 1.7);
-        float n = grain(vec2(x * 7.0, y * 4.0 - TIME * 0.9)) * 0.65 + grain(vec2(x * 15.0, y * 9.0 - TIME * 1.5)) * 0.35;
-        float w = x / (0.10 + 0.22 * y), e = exp(-w * w * 2.0) * smoothstep(0.0, 0.18, y) * pow(1.0 - y, 1.3) * smoothstep(0.25, 0.85, n);
-        o = TINT * e;
-    }
-    if (kind == 10) {                             // lamps that flicker a little: the story stage
-        vec3 c = TEX(T0, uv).rgb; float f = 0.97 + 0.03 * grain(vec2(TIME * 2.3, 3.0)) + 0.02 * grain(vec2(TIME * 7.0, 9.0));
-        o = vec4(c * f, 1.0) * TINT;
-    }
-    if (kind == 11) {                             // the light of the three thirds of the old television's picture, for a picture of 3 x 1
-        vec3 c = vec3(0.0, 0.0, 0.0); float x = floor(at.x * 3.0) * 0.3333;
-        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) c += shown(vec2(x + 0.05 + 0.0778 * float(i), 0.125 + 0.25 * float(j)));
-        o = vec4(enc(c / 16.0), 1.0);
-    }
+    o = vec4(c / s, 1.0) * TINT; o.a = 1.0;
+#endif
+#if KIND == 8
+    o = room(at);
+#endif
+#if KIND == 9  // steam over the bowl
+    float y = 1.0 - at.y, x = at.x - 0.5 + 0.10 * y * sin(y * 5.0 - TIME * 1.1) + 0.05 * y * sin(y * 11.0 - TIME * 1.7);
+    float n = grain(vec2(x * 7.0, y * 4.0 - TIME * 0.9)) * 0.65 + grain(vec2(x * 15.0, y * 9.0 - TIME * 1.5)) * 0.35;
+    float w = x / (0.10 + 0.22 * y), e = exp(-w * w * 2.0) * smoothstep(0.0, 0.18, y) * pow(1.0 - y, 1.3) * smoothstep(0.25, 0.85, n);
+    o = TINT * e;
+#endif
+#if KIND == 10  // lamps that flicker a little: the story stage
+    vec3 c = TEX(T0, uv).rgb; float f = 0.97 + 0.03 * grain(vec2(TIME * 2.3, 3.0)) + 0.02 * grain(vec2(TIME * 7.0, 9.0));
+    o = vec4(c * f, 1.0) * TINT;
+#endif
+#if KIND == 11  // the light of the three thirds of the old television's picture, for a picture of 3 x 1
+    vec3 c = vec3(0.0, 0.0, 0.0); float x = floor(at.x * 3.0) * 0.3333;
+    for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) c += shown(vec2(x + 0.05 + 0.0778 * float(i), 0.125 + 0.25 * float(j)));
+    o = vec4(enc(c / 16.0), 1.0);
+#endif
     return o;
 }

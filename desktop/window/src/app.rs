@@ -78,7 +78,7 @@ impl App {
 
     pub fn screen(&self) -> Screen {
         if self.act.is_some() { return Screen::Show; }
-        if self.loading || (self.hold && !self.waiting) { return Screen::Loading; }
+        if self.loading || (self.hold && !self.waiting) || (self.idle && self.files_given && self.born.elapsed().as_secs_f32() < 1.5) { return Screen::Loading; }
         if self.idle { Screen::Start } else { Screen::None }
     }
 
@@ -533,13 +533,16 @@ impl App {
     pub fn size_text(&self) -> Option<String> { self.menu.as_ref().filter(|m| m.ticks()).map(|m| { let (n, b) = m.ticked(); if n == 0 { "Tick what you want to delete".into() } else { format!("Delete {n}, frees {}", menu::size(b)) } }) }
 
     fn redraw(&mut self) {
-        let began = Instant::now();
+        let (began, mut marks) = (Instant::now(), [0f32; 4]);
+        let measure = self.pace.0 < 12 && std::env::var("YUME_PACE").is_ok();
         let size = self.gpu.as_ref().map(|g| g.size).unwrap_or((1, 1));
         if self.canvas_size != size { let g = self.gpu.as_mut().unwrap(); g.free(self.canvas); self.canvas = g.canvas(size.0, size.1); if self.small == 0 { self.small = g.canvas(96, 54); self.soft = g.canvas(96, 54); } self.canvas_size = size; self.fresh = true; self.repaint(); self.update_room(); }
         if let Some(m) = &self.mpv { if m.render_update() { self.fresh = true; } }
         if self.fresh { self.fresh = false; let (g, m) = (self.gpu.as_mut().unwrap(), self.mpv.as_ref().unwrap()); g.play(m, self.canvas); }
+        if measure { self.gpu.as_ref().unwrap().finish(); marks[0] = began.elapsed().as_secs_f32(); }
         self.dirty = false;
         self.draw();
+        if measure { self.gpu.as_ref().unwrap().finish(); marks[1] = began.elapsed().as_secs_f32(); }
         let t = self.born.elapsed().as_secs_f32();
         if let Some(i) = self.shots.iter().position(|s| t >= s.0) { // for checks: pictures of the window at certain times
             let (_, f) = self.shots.remove(i);
@@ -547,7 +550,9 @@ impl App {
             let _ = image::save_buffer(&f, &g.grab(), s.0, s.1, image::ExtendedColorType::Rgba8);
             if self.shots.is_empty() && std::env::var("YUME_SHOTS_END").is_ok() { self.quit_now(); }
         }
+        if measure { marks[2] = began.elapsed().as_secs_f32(); }
         self.gpu.as_mut().unwrap().present();
+        if measure { marks[3] = began.elapsed().as_secs_f32(); eprintln!("at {t:.1} s, {}: video {:.0} ms, drawing {:.0}, saving {:.0}, showing {:.0}", match self.screen() { Screen::Start => "start", Screen::Loading => "loading", Screen::Show => "show", Screen::None => "video" }, marks[0] * 1e3, (marks[1] - marks[0]) * 1e3, (marks[2] - marks[1]) * 1e3, (marks[3] - marks[2]) * 1e3); }
         if let Some(m) = &self.mpv { m.swapped(); }
         self.pace.0 += 1; self.pace.1 += began.elapsed().as_secs_f32(); self.drawn = Instant::now();
     }
