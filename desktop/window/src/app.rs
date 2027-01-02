@@ -191,7 +191,7 @@ impl App {
         format!("{p} {} {} {}", s(1), s(2), self.group)
     }
     fn pick_theme(&mut self, name: Option<&str>) { self.period = self.theme == "rakugo" || (self.theme == "auto" && name.is_some_and(shows::period)); }
-    fn stop_guest(&mut self) { self.guest_due = None; if let (Some(g), Some(gpu)) = (self.guest.take(), self.gpu.as_mut()) { if let Some(c) = g.clip { c.close(gpu); } } }
+    fn stop_guest(&mut self) { self.guest_due = None; if let (Some(g), Some(gpu)) = (self.guest.take(), self.gpu.as_mut()) { if let Some(c) = g.clip { c.close(gpu); } self.place_subs(); } }
     fn greet(&mut self, all: &str, long: bool) {
         let (key, words) = match shows::greeting(all) {
             Some((i, w)) => (format!("{}{i}", self.group), w),
@@ -220,8 +220,12 @@ impl App {
 
     // ---------- around the picture
     fn place_subs(&mut self) {
-        self.set("sub-align-y", if self.at_top { "top" } else { "bottom" });
-        self.set("sub-margin-y", if self.at_top { "34" } else { "40" });
+        let top = self.at_top || self.guest.is_some(); // she must never stand in front of a line
+        self.set("sub-align-y", if top { "top" } else { "bottom" });
+        self.set("sub-margin-y", if top { "34" } else { "40" });
+        // A line that is already there keeps its place until its size changes.
+        let size = if self.room { 0.74 } else { 1. } - if top { 0.03 } else { 0. };
+        self.set("sub-scale", &format!("{size:.2}"));
     }
     pub fn room_rect(&self) -> [f32; 4] { // where the 16:9 picture of the room goes: it always fills the window
         let (w, h) = self.size();
@@ -251,7 +255,7 @@ impl App {
         if want != self.room {
             self.room = want;
             if !want { for k in ["left", "right", "top", "bottom"] { self.set(&format!("video-margin-ratio-{k}"), "0"); } }
-            self.set("sub-scale", if want { "0.74" } else { "1" });
+            self.place_subs();
             self.set("sub-ass-override", if want { "force" } else { "scale" });
             self.dirty = true;
         }
@@ -292,7 +296,7 @@ impl App {
             "group" => self.group = s(1).into(),
             "sides" => { self.sides[0].name = s(1).replace('\n', " "); self.sides[1].name = s(2).replace('\n', " "); }
             "hold" => { self.hold = s(1) != "no"; self.waiting = s(1) == "wait"; self.refresh(); }
-            "place" => { self.at_top = s(1) == "yes"; self.place_subs(); self.mpv(&["add", "sub-pos", if self.at_top { "-1" } else { "1" }]); } // a line that is already there moves only when its position changes, too
+            "place" => { self.at_top = s(1) == "yes"; self.place_subs(); }
             "frame" => { self.frame_mode = s(1).into(); self.refresh(); }
             "power" => { let l = s(1).to_string(); self.power(&l) }
             "config" => {
@@ -502,6 +506,7 @@ impl App {
             let f = self.places.art.join("lady.pack");
             let clip = self.gpu.as_mut().and_then(|g| Clip::open(&f, g, 0, Arc::new(|| wake(Wake::Art))));
             self.guest = Some(Guest { clip, since: now, words });
+            self.place_subs();
         }
         if self.guest.as_ref().is_some_and(|g| g.since.elapsed().as_secs_f32() > if g.words.is_some() { 4.6 } else { 5.6 }) { self.stop_guest(); self.dirty = true; }
         if let Some((a, t, _)) = &self.act { if t.elapsed().as_secs_f32() > match a { Act::Begin => 4.8, Act::End => 6.5, Act::Leave => 3.4 } && !(*a == Act::Begin && self.hold) { self.end_act(); } }
