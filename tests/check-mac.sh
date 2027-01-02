@@ -26,5 +26,13 @@ run cinema "5 9" cinema.mkv
 export YUME_RICH=1; run old-rich "9" old.mkv; run cinema-rich "9" cinema.mkv
 grep -h "GL_RENDERER\|Using hardware\|Using software" ./*-player.log | cut -d] -f4- | sort | uniq -c || true
 grep -H "ms each" ./*.txt || true
-rm -rf venv ./*.mkv a.wav; ls -la
+echo "== subtitles from Japanese speech"; unset YUME_RICH
+say -v Kyoko -o ja.aiff "こんばんは。今日はとても寒いですね。[[slnc 1500]] お茶を飲みませんか。[[slnc 1500]] 明日は友達と一緒に京都へ行きます。" && {
+  "$F" -y -loglevel error -loop 1 -i "$ROOT/desktop/pictures/stage.jpg" -stream_loop 3 -i ja.aiff -vf "scale=1280:-2,crop=1280:720,fps=24" -t 60 -c:v libx264 -pix_fmt yuv420p -c:a aac speech.mkv
+  YUME_DATA="$OUT/data" YUME_LOG=1 YUME_SHOTS="$OUT/speech.png" "$APP/Yume" speech.mkv > speech.txt 2>&1 & P=$!
+  for i in $(seq 1 150); do sleep 4; ls data/subtitles/* >/dev/null 2>&1 && [ $i -gt 25 ] && break; kill -0 $P 2>/dev/null || break; done
+  kill $P 2>/dev/null || true; sleep 3; tail -60 data/log.txt; find data/subtitles -type f | head -3 | while read -r f; do echo "--- $f"; head -c 1500 "$f"; done
+  find data/subtitles -type f | grep -q . || { echo "No subtitles were written."; BAD=1; }
+}
+rm -rf venv ./*.mkv ./*.aiff a.wav data/models; ls -la
 exit $BAD
