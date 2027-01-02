@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       run: { description: "The run that built them", required: true }
-      what: { description: "The apps, or the pictures that the checks took", type: choice, options: [apps, checks], default: apps }
+      what: { description: "The apps, the apps in branches for trying (try-...), or the pictures that the checks took", type: choice, options: [apps, try, checks], default: apps }
 permissions: { contents: write, actions: read }
 jobs:
   checks: # pictures and logs of the checks, in the branch checks
@@ -22,7 +22,7 @@ jobs:
     if: inputs.what != 'checks'
     runs-on: ubuntu-24.04
     strategy: { matrix: { include: [{ name: Yume-Mac-x86_64, branch: mac-build }, { name: Yume-Windows, branch: windows-build }] } }
-    env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", NAME: "${{ matrix.name }}", BRANCH: "${{ matrix.branch }}" }
+    env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", NAME: "${{ matrix.name }}", BRANCH: "${{ inputs.what == 'try' && 'try-' || '' }}${{ matrix.branch }}" }
     steps:
       - run: |
           mkdir out && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "$NAME" -D out && cd out && ls -la
