@@ -37,7 +37,7 @@ pub struct App {
     pub places: Places, pub window: Option<Window>, pub gpu: Option<Gpu>, pub mpv: Option<Mpv>, pub art: Option<Art>, pub text: Option<Text>,
     core: Option<Child>, pub trouble: Option<String>, pub born: Instant, pub scale: f32, mods: ModifiersState, pub mouse: (f32, f32), awake: Awake,
     // the picture
-    pub canvas: Tex, pub canvas_size: (u32, u32), pub small: Tex, pub soft: Tex, pub fresh: bool, pub shape: Shape, pub codec: String, pub room: bool, pub tube: [f32; 4], zoomed: bool, pub strain: u32, drops: f64, bad: u32, frame_mode: String, dirty: bool,
+    pace: (u32, f32), drawn: Instant, pub weak: bool, pub layers: [Tex; 3], pub hues: Tex, pub canvas: Tex, pub canvas_size: (u32, u32), pub small: Tex, pub soft: Tex, pub fresh: bool, pub shape: Shape, pub codec: String, pub room: bool, pub tube: [f32; 4], zoomed: bool, pub strain: u32, drops: f64, bad: u32, frame_mode: String, dirty: bool,
     // screens
     pub idle: bool, pub loading: bool, pub hold: bool, pub waiting: bool, pub act: Option<(Act, Instant, After)>, pub sel: usize, pub welcome: Welcome, files_given: bool, pub lift: [f32; 4], pub clacked: bool, clack: bool, pub scene_at: Option<Instant>, pub skipped: Option<Instant>, pub master: Option<Clip>,
     pub menu: Option<Menu>, trail: Vec<String>, chose: Option<(String, Instant)>, pub menu_at: Instant, pub menu_gone: Instant, pub still_at: Instant,
@@ -63,7 +63,7 @@ impl App {
         let shots = std::env::var("YUME_SHOTS").unwrap_or_default().split(',').filter_map(|s| { let (t, f) = s.split_once('=')?; Some((t.parse().ok()?, PathBuf::from(f))) }).collect();
         App {
             places, window: None, gpu: None, mpv: None, art: None, text: None, core: None, trouble: None, born: now, scale: 1., mods: ModifiersState::empty(), mouse: (-1., -1.), awake: Awake::default(),
-            canvas: 0, canvas_size: (0, 0), small: 0, soft: 0, fresh: false, shape: Shape::default(), codec: String::new(), room: false, tube: [0.; 4], zoomed: false, strain: 0, drops: 0., bad: 0, frame_mode: text("Frame", "auto"), dirty: true,
+            pace: (0, 0.), drawn: now, weak: false, layers: [0; 3], hues: 0, canvas: 0, canvas_size: (0, 0), small: 0, soft: 0, fresh: false, shape: Shape::default(), codec: String::new(), room: false, tube: [0.; 4], zoomed: false, strain: 0, drops: 0., bad: 0, frame_mode: text("Frame", "auto"), dirty: true,
             idle: true, loading: false, hold: false, waiting: false, act: None, sel: 0, welcome: Welcome::Bow, files_given: false, lift: [0.; 4], clacked: false, clack: !flag("Quiet", false), scene_at: None, skipped: None, master: None, menu: None, trail: vec![], chose: None, menu_at: now, menu_gone: now, still_at: soon(90_000),
             period: text("Theme", "auto") == "rakugo", theme: text("Theme", "auto"), cheeky: flag("Cheeky", true), guests: flag("Guests", true), guest: None, guest_due: None, greeted: String::new(), group: String::new(), now: String::new(), at: (1., 1.),
             sides: [Side { name: String::new(), over: false }, Side { name: String::new(), over: false }], sides_until: now, controls: false,
@@ -105,6 +105,8 @@ impl App {
         let mut art = Art::new(self.places.art.clone(), Arc::new(|| wake(Wake::Art)));
         for n in ["garden.jpg", "mask.png", "stall.webp", "plaques.webp", "yume.webp", "seal.webp", "stroke.webp", "bubble.webp"] { art.ask(n); }
         self.art = Some(art);
+        self.weak = gpu.weak && std::env::var("YUME_RICH").is_err();
+        if self.weak { self.strain = 2; }
         self.gpu = Some(gpu);
         self.window = Some(window);
         self.files_given = !self.files.is_empty();
@@ -232,7 +234,7 @@ impl App {
         let (w, h) = self.size();
         let s = if self.shape.h > 0. { self.shape.w / self.shape.h } else { 0. };
         let pictures = ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"].contains(&self.codec.as_str());
-        let want = s > 1.15 && s < 1.5 && w / h > 1.45 && w / h < 2.1 && h >= 360. && !self.idle && (self.frame_mode == "auto" || self.frame_mode == "room") && !self.zoomed && !pictures && self.strain == 0;
+        let want = s > 1.15 && s < 1.5 && w / h > 1.45 && w / h < 2.1 && h >= 360. && !self.idle && (self.frame_mode == "auto" || self.frame_mode == "room") && !self.zoomed && !pictures && (self.strain == 0 || self.weak && self.frame_mode == "room");
         if want {
             let r = self.room_rect();
             let g = Self::GLASS;
@@ -259,7 +261,7 @@ impl App {
     fn power(&mut self, l: &str) {
         if l == self.level { return; }
         self.level = l.into();
-        self.mpv(&["apply-profile", match l { "light" => "yume-light", "max" => "yume-max", _ => "yume-balanced" }]);
+        self.mpv(&["apply-profile", match l { _ if self.weak => "yume-light", "light" => "yume-light", "max" => "yume-max", _ => "yume-balanced" }]);
     }
     /// If the picture keeps stuttering badly, decoration goes, one step at a time.
     fn check_strain(&mut self, now: f64, fps: f64) {
@@ -363,7 +365,7 @@ impl App {
                 Event::Shutdown => { self.quitting = true; el.exit(); return; }
                 Event::Message(a) => self.message(&a),
                 Event::StartFile => {
-                    (self.act, self.hold, self.waiting, self.strain, self.bad, self.drops, self.eof) = (None, false, false, 0, 0, 0., false);
+                    (self.act, self.hold, self.waiting, self.strain, self.bad, self.drops, self.eof) = (None, false, false, if self.weak { 2 } else { 0 }, 0, 0., false);
                     self.update_pause();
                     self.stop_guest();
                     self.ask(1, &["path", "force-media-title"]);
@@ -530,8 +532,9 @@ impl App {
     pub fn size_text(&self) -> Option<String> { self.menu.as_ref().filter(|m| m.ticks()).map(|m| { let (n, b) = m.ticked(); if n == 0 { "Tick what you want to delete".into() } else { format!("Delete {n}, frees {}", menu::size(b)) } }) }
 
     fn redraw(&mut self) {
+        let began = Instant::now();
         let size = self.gpu.as_ref().map(|g| g.size).unwrap_or((1, 1));
-        if self.canvas_size != size { let g = self.gpu.as_mut().unwrap(); g.free(self.canvas); self.canvas = g.canvas(size.0, size.1); if self.small == 0 { self.small = g.canvas(96, 54); self.soft = g.canvas(96, 54); } self.canvas_size = size; self.fresh = true; self.update_room(); }
+        if self.canvas_size != size { let g = self.gpu.as_mut().unwrap(); g.free(self.canvas); self.canvas = g.canvas(size.0, size.1); if self.small == 0 { self.small = g.canvas(96, 54); self.soft = g.canvas(96, 54); } self.canvas_size = size; self.fresh = true; self.repaint(); self.update_room(); }
         if let Some(m) = &self.mpv { if m.render_update() { self.fresh = true; } }
         if self.fresh { self.fresh = false; let (g, m) = (self.gpu.as_mut().unwrap(), self.mpv.as_ref().unwrap()); g.play(m, self.canvas); }
         self.dirty = false;
@@ -545,8 +548,10 @@ impl App {
         }
         self.gpu.as_mut().unwrap().present();
         if let Some(m) = &self.mpv { m.swapped(); }
+        self.pace.0 += 1; self.pace.1 += began.elapsed().as_secs_f32(); self.drawn = Instant::now();
     }
     fn remember(&mut self) {
+        if std::env::var("YUME_PACE").is_ok() { eprintln!("{} pictures, {:.1} ms each", self.pace.0, self.pace.1 * 1000. / self.pace.0.max(1) as f32); }
         let Some(w) = &self.window else { return };
         if !self.full {
             let max = w.is_maximized();
@@ -616,10 +621,14 @@ impl ApplicationHandler<Wake> for App {
         self.tick();
         if let Some(c) = self.core.as_mut() { if let Ok(Some(s)) = c.try_wait() { self.core = None; if !self.quitting { self.toast(&format!("Subtitles and channels stopped working ({s}). Please start Yume again."), 20); } } }
         let Some(w) = &self.window else { return };
-        if self.dirty || self.moving() || !self.shots.is_empty() { w.request_redraw(); }
+        // Without a graphics card, 20 pictures a second have to do; the video itself is not slowed down.
+        let rest = if self.weak && !self.fresh { Duration::from_millis(50).saturating_sub(self.drawn.elapsed()) } else { Duration::ZERO };
+        let more = self.dirty || self.moving() || !self.shots.is_empty();
+        if more && rest.is_zero() { w.request_redraw(); }
         // wake up for the next thing that is due
         let mut at = soon(1000).min(self.check_at);
         for t in [self.load_at, self.guest_due.as_ref().map(|g| g.0), self.toast.as_ref().map(|t| t.2), self.controls.then_some(self.sides_until), self.cursor_on.then_some(self.cursor_at)].into_iter().flatten() { at = at.min(t); }
+        if more && !rest.is_zero() { at = at.min(Instant::now() + rest); }
         el.set_control_flow(ControlFlow::WaitUntil(at.max(soon(5))));
     }
 }

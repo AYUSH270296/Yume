@@ -14,14 +14,17 @@ echo "== the part without a window"
 run() { # name, when, then what to open
   local name=$1 when=$2; shift 2
   echo "== $name"
-  YUME_DATA="$OUT/data" YUME_LOG=1 YUME_SHOTS="$(for t in $when; do printf '%s=%s/%s-%s.png,' "$t" "$OUT" "$name" "$t"; done | sed 's/,$//')" YUME_SHOTS_END=1 perl -e 'alarm 90; exec @ARGV' "$APP/Yume" "$@" > "$name.txt" 2>&1 || { echo "stopped with $?"; tail -20 "$name.txt"; BAD=1; }
+  YUME_DATA="$OUT/data" YUME_LOG=1 YUME_PACE=1 YUME_SHOTS="$(for t in $when; do printf '%s=%s/%s-%s.png,' "$t" "$OUT" "$name" "$t"; done | sed 's/,$//')" YUME_SHOTS_END=1 perl -e 'alarm 150; exec @ARGV' "$APP/Yume" "$@" > "$name.txt" 2>&1 || { echo "stopped with $?"; tail -20 "$name.txt"; BAD=1; }
   cp "$OUT/data/player.log" "$name-player.log" 2>/dev/null || true
 }
 BAD=0
 run start "2 4 9"
-run wide "5" wide.mkv
-run old "5" old.mkv
-run cinema "5" cinema.mkv
-grep -h "hwdec\|Using hardware" ./*-player.log | sort | uniq -c | head || true
+run wide "5 9" wide.mkv
+run old "5 9" old.mkv
+run cinema "5 9" cinema.mkv
+# a Mac without a graphics card leaves out the room and the glow; here they are wanted for the pictures, however slow
+export YUME_RICH=1; run old-rich "9" old.mkv; run cinema-rich "9" cinema.mkv
+grep -h "GL_RENDERER\|Using hardware\|Using software" ./*-player.log | cut -d] -f4- | sort | uniq -c || true
+grep -H "ms each" ./*.txt || true
 rm -rf venv ./*.mkv a.wav; ls -la
 exit $BAD

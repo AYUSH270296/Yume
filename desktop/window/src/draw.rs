@@ -16,6 +16,10 @@ const PEN: u32 = 0x1A201E;
 fn smooth(t: f32) -> f32 { let t = t.clamp(0., 1.); t * t * t * (t * (6. * t - 15.) + 10.) }
 
 /// Where the parts of the start screen are in this window.
+/// Pictures that are painted once and kept: the start screen, the garden out of focus behind a menu, the garden alone.
+#[derive(Clone, Copy)]
+enum Still { Stall, Blurred, Garden }
+
 #[derive(Clone, Copy)]
 struct Plan { k: f32, x: f32, y: f32, name_k: f32, name: (f32, f32) }
 
@@ -47,7 +51,7 @@ impl App {
     fn put(&mut self, l: &Label, x: f32, base: f32, color: u32, alpha: f32, align: f32, c: [f32; 4], clip: Option<[i32; 4]>) {
         let at = [(x - l.w * align - l.pad).round(), (base - l.base).round(), l.w.ceil() + l.pad * 2., l.h];
         let (tw, th) = ((l.w + l.pad * 2.).ceil(), l.h);
-        self.q(Quad { at: [at[0], at[1], tw, th], tint: rgba(color, alpha), c, clip, tex: [l.tex, 0, 0], ..Default::default() });
+        self.q(Quad { at: [at[0], at[1], tw, th], tint: rgba(color, alpha), c, clip, tex: [l.tex, 0, 0, 0], ..Default::default() });
     }
 
     pub fn draw(&mut self) {
@@ -61,12 +65,21 @@ impl App {
         if s == Screen::None && bars && !self.room && self.glows() {
             let (canvas, small, soft) = (self.canvas, self.small, self.soft);
             let v = self.video_part();
-            if let Some(g) = self.gpu.as_mut() { g.onto(Some(small)); g.draw(&Quad { at: [0., 0., 96., 54.], part: v, a: [v[2] / 384., v[3] / 216., 0., 0.], kind: 6, tex: [canvas, 0, 0], ..Default::default() });
-                for (from, to) in [(small, soft), (soft, small)] { g.onto(Some(to)); g.draw(&Quad { at: [0., 0., 96., 54.], a: [0.0104, 0.0185, 0., 0.], b: [0.005, 0.01, 0.995, 0.99], kind: 7, tex: [from, 0, 0], ..Default::default() }); } }
+            if let Some(g) = self.gpu.as_mut() { g.onto(Some(small)); g.draw(&Quad { at: [0., 0., 96., 54.], part: v, a: [v[2] / 384., v[3] / 216., 0., 0.], kind: 6, tex: [canvas, 0, 0, 0], ..Default::default() });
+                for (from, to) in [(small, soft), (soft, small)] { g.onto(Some(to)); g.draw(&Quad { at: [0., 0., 96., 54.], a: [0.0104, 0.0185, 0., 0.], b: [0.005, 0.01, 0.995, 0.99], kind: 7, tex: [from, 0, 0, 0], ..Default::default() }); } }
         }
+        if s == Screen::None && self.room && self.pic("room.jpg").is_some() {
+            if self.hues == 0 { self.hues = self.gpu.as_mut().unwrap().canvas(3, 1); }
+            let (hues, canvas, b) = (self.hues, self.canvas, self.glass(w, h).1);
+            if let Some(g) = self.gpu.as_mut() { g.onto(Some(hues)); g.draw(&Quad { at: [0., 0., 3., 1.], b, kind: 11, tex: [canvas, 0, 0, 0], ..Default::default() }); }
+        }
+        if s == Screen::None && !self.weak { self.repaint(); } // the video needs the memory more
+        let covered = self.menu.is_some() && self.menu_at.elapsed().as_secs_f32() > 0.4; // a menu hides the garden behind it
+        match s { Screen::Start => { if covered { self.still(Still::Blurred, w, h); } else { self.still(Still::Stall, w, h); if self.menu.is_some() { self.still(Still::Blurred, w, h); } } } Screen::Loading if !self.period => { self.still(Still::Garden, w, h); } _ => {} }
         self.gpu.as_mut().unwrap().begin(time);
         match s {
             Screen::None => self.picture(w, h),
+            Screen::Start if covered => {}
             Screen::Start => self.start_screen(w, h),
             Screen::Loading => self.loading(w, h, time),
             Screen::Show => self.stage(w, h),
@@ -86,25 +99,80 @@ impl App {
         let canvas = self.canvas;
         if self.room {
             if let (Some(r), Some(g), Some(_)) = (self.pic("room.jpg"), self.pic("glow.jpg"), Some(())) {
-                let at = self.room_rect();
-                let t = App::GLASS;
-                let px = [at[0] + t[0] * at[2], at[1] + t[1] * at[3], (t[2] - t[0]) * at[2], (t[3] - t[1]) * at[3]];
-                self.q(Quad { at, a: t, b: [px[0] / w, px[1] / h, px[2] / w, px[3] / h], c: [0.807, 0.738, 0., 0.], kind: 8, tex: [canvas, r.0, g.0], ..Default::default() });
+                let (at, t, hues) = (self.room_rect(), App::GLASS, self.hues);
+                let (px, b) = self.glass(w, h);
+                self.q(Quad { at, a: t, b, c: [0.807, 0.738, 0., 0.], kind: 8, tex: [canvas, r.0, g.0, hues], ..Default::default() });
                 // the controls lie over the room, but not over the picture
                 let v = self.tube;
                 let (x0, y0, x1, y1) = (v[0].min(px[0]).floor() as i32 - 1, v[1].min(px[1]).floor() as i32 - 1, v[2].max(px[0] + px[2]).ceil() as i32 + 1, v[3].max(px[1] + px[3]).ceil() as i32 + 1);
-                for clip in [[0, 0, w as i32, y0], [0, y1, w as i32, h as i32 - y1], [0, y0, x0, y1 - y0], [x1, y0, w as i32 - x1, y1 - y0]] { self.q(Quad { at: [0., 0., w, h], clip: Some(clip), tex: [canvas, 0, 0], ..Default::default() }); }
+                for clip in [[0, 0, w as i32, y0], [0, y1, w as i32, h as i32 - y1], [0, y0, x0, y1 - y0], [x1, y0, w as i32 - x1, y1 - y0]] { self.q(Quad { at: [0., 0., w, h], clip: Some(clip), tex: [canvas, 0, 0, 0], ..Default::default() }); }
                 return;
             }
         }
         if self.shape.ml + self.shape.mr + self.shape.mt + self.shape.mb > 3. && self.glows() && self.shape.w > 0. {
             let small = self.small;
-            self.q(Quad { at: [0., 0., w, h], part: [0.06, 0.06, 0.88, 0.88], tint: [0.62, 0.62, 0.62, 1.], a: [0.0125, 0.022, 0., 0.], b: [0.005, 0.01, 0.995, 0.99], kind: 7, tex: [small, 0, 0], ..Default::default() });
+            let (l, t, r, b) = (self.shape.ml.ceil() as i32 + 2, self.shape.mt.ceil() as i32 + 2, self.shape.mr.ceil() as i32 + 2, self.shape.mb.ceil() as i32 + 2);
+            let (iw, ih) = (w as i32, h as i32);
+            for c in [[0, 0, iw, t], [0, ih - b, iw, b], [0, t, l, ih - t - b], [iw - r, t, r, ih - t - b]] { // only the bars can be seen
+                if c[2] <= 2 || c[3] <= 2 { continue; }
+                self.q(Quad { at: [0., 0., w, h], part: [0.06, 0.06, 0.88, 0.88], tint: [0.62, 0.62, 0.62, 1.], a: [0.0125, 0.022, 0., 0.], b: [0.005, 0.01, 0.995, 0.99], kind: 7, clip: Some(c), tex: [small, 0, 0, 0], ..Default::default() });
+            }
         } else { self.fill([0., 0., w, h], [0., 0., 0., 1.], 0., 0.); }
-        self.q(Quad { at: [0., 0., w, h], tex: [canvas, 0, 0], ..Default::default() });
+        self.q(Quad { at: [0., 0., w, h], tex: [canvas, 0, 0, 0], ..Default::default() });
+    }
+
+    /// The glass of the old television: in pixels, and as a part of the window.
+    fn glass(&self, w: f32, h: f32) -> ([f32; 4], [f32; 4]) {
+        let (at, t) = (self.room_rect(), App::GLASS);
+        let px = [at[0] + t[0] * at[2], at[1] + t[1] * at[3], (t[2] - t[0]) * at[2], (t[3] - t[1]) * at[3]];
+        (px, [px[0] / w, px[1] / h, px[2] / w, px[3] / h])
     }
 
     // ---------- the garden
+    /// Everything that stands still is painted once and kept. Call it before the window's own picture is begun.
+    fn still(&mut self, what: Still, w: f32, h: f32) {
+        if self.layers[what as usize] != 0 || self.pic("garden.jpg").is_none() || self.pic("yume.webp").is_none() || self.pic("seal.webp").is_none() { return; }
+        let g = self.gpu.as_mut().unwrap();
+        let t = g.canvas(w as u32, h as u32);
+        g.onto(Some(t));
+        match what {
+            Still::Garden => self.garden(w, h, None, 0., 0.),
+            Still::Blurred => self.garden(w, h, None, 0., 3.0),
+            Still::Stall => {
+                let p = plan(w, h);
+                let Plan { k, x, y, .. } = p;
+                self.garden(w, h, None, 0., 0.);
+                self.name(&p);
+                self.fill([x - 60. * k, y + 1075. * k, 1390. * k, 190. * k], rgba(0x081608, 0.55), 0., 80. * k); // the shadow on the grass
+                let o = [x + OPENING[0] * k, y + OPENING[1] * k, OPENING[2] * k, OPENING[3] * k];
+                self.garden(w, h, Some(o), 0.52, 3.2); // it is shady under the roof
+                self.fill([o[0] - 20. * k, o[1] + 10. * k, 620. * k, o[3]], rgba(0xF0BE6E, 0.14), 0., 230. * k); // a lamp under the roof
+                self.fill([o[0], o[1], o[2], 26. * k], rgba(0x0A0F08, 0.45), 0., 18. * k);
+            }
+        }
+        self.layers[what as usize] = t;
+    }
+    /// Forgets what was painted, because the window has another size or a video needs the memory.
+    pub fn repaint(&mut self) { for i in 0..3 { let t = std::mem::take(&mut self.layers[i]); if let (true, Some(g)) = (t != 0, self.gpu.as_mut()) { g.free(t); } } }
+    fn layer(&mut self, what: Still, w: f32, h: f32, tint: [f32; 4]) -> bool {
+        let t = self.layers[what as usize];
+        if t != 0 { self.q(Quad { at: [0., 0., w, h], tint, tex: [t, 0, 0, 0], ..Default::default() }); }
+        t != 0
+    }
+    /// The pond, which ripples, to the right of x.
+    fn pond(&mut self, w: f32, h: f32, x: f32) {
+        if self.weak { return; }
+        let Some(g) = self.pic("garden.jpg") else { return };
+        let (k, at) = self.garden_at(w, h, g.1, g.2);
+        let (x0, x1) = ((at.0 + 0.288 * g.1 * k).max(x).max(0.), (at.0 + 0.967 * g.1 * k).min(w));
+        let (y0, y1) = ((at.1 + 0.590 * g.2 * k).max(0.), (at.1 + 0.716 * g.2 * k).min(h));
+        if x1 - x0 > 1. && y1 - y0 > 1. { self.garden(w, h, Some([x0.round(), y0.round(), (x1 - x0).round(), (y1 - y0).round()]), 0., 0.); }
+    }
+    /// How large the garden is drawn, and where its corner lies.
+    fn garden_at(&self, w: f32, h: f32, pw: f32, ph: f32) -> (f32, (f32, f32)) {
+        let k = (w / pw).max(h / ph);
+        (k, ((w - pw * k) * if w / h < 1.15 { 0.60 } else { 0.5 }, (h - ph * k) * 0.30))
+    }
     fn garden(&mut self, w: f32, h: f32, clip: Option<[f32; 4]>, dark: f32, blur: f32) {
         let (Some(g), m) = (self.pic("garden.jpg"), self.pic("mask.png").map_or(0, |m| m.0)) else { return };
         let (pw, ph) = (g.1, g.2);
@@ -113,7 +181,7 @@ impl App {
         let (u, v) = (((1. - vw) * if w / h < 1.15 { 0.60 } else { 0.5 }).max(0.), (1. - vh) * 0.30);
         let at = clip.unwrap_or([0., 0., w, h]);
         let part = [u + at[0] / w * vw, v + at[1] / h * vh, at[2] / w * vw, at[3] / h * vh];
-        self.q(Quad { at, part, a: [0., dark, blur, 0.], kind: 2, tex: [g.0, m, 0], ..Default::default() });
+        self.q(Quad { at, part, a: [0., dark, blur, 0.], kind: 2, tex: [g.0, m, 0, 0], ..Default::default() });
     }
     fn name(&mut self, p: &Plan) {
         let (k, (x, y)) = (p.name_k, p.name);
@@ -121,10 +189,10 @@ impl App {
         if let Some(t) = self.pic("yume.webp") {
             let (w, h) = (261. * k, 483. * k);
             let at = [x - w / 2., y, w, h];
-            for (o, a) in [(3.0, 0.07), (1.5, 0.07)] { self.q(Quad { at: [at[0] - o * k, at[1] - o * k, w + 2. * o * k, h + 2. * o * k], tint: rgba(INK, a), tex: [t.0, 0, 0], ..Default::default() }); } // the paper drinks a little ink
-            self.q(Quad { at, tint: rgba(INK, 1.), tex: [t.0, 0, 0], ..Default::default() });
+            for (o, a) in [(3.0, 0.07), (1.5, 0.07)] { self.q(Quad { at: [at[0] - o * k, at[1] - o * k, w + 2. * o * k, h + 2. * o * k], tint: rgba(INK, a), tex: [t.0, 0, 0, 0], ..Default::default() }); } // the paper drinks a little ink
+            self.q(Quad { at, tint: rgba(INK, 1.), tex: [t.0, 0, 0, 0], ..Default::default() });
         }
-        if let Some(t) = self.pic("seal.webp") { self.q(Quad { at: [x + 160. * k, y + 434. * k, 46. * k, 46. * k], tex: [t.0, 0, 0], ..Default::default() }); }
+        if let Some(t) = self.pic("seal.webp") { self.q(Quad { at: [x + 160. * k, y + 434. * k, 46. * k, 46. * k], tex: [t.0, 0, 0, 0], ..Default::default() }); }
     }
 
     /// Which of the four boards is under the mouse.
@@ -137,8 +205,8 @@ impl App {
         let p = plan(w, h);
         let Plan { k, x, y, .. } = p;
         let at = |r: [f32; 4]| [x + r[0] * k, y + r[1] * k, r[2] * k, r[3] * k];
-        self.garden(w, h, None, 0., 0.);
-        self.name(&p);
+        if !self.layer(Still::Stall, w, h, [1.; 4]) { return; }
+        self.pond(w, h, x + 1340. * k);
         // Everything has to be here before he begins.
         let here = self.master.as_ref().is_none_or(|m| m.ready()) & self.pic("garden.jpg").is_some() & self.pic("bubble.webp").is_some();
         let (Some(stall), Some(boards), true) = (self.pic("stall.webp"), self.pic("plaques.webp"), here) else { return };
@@ -146,11 +214,6 @@ impl App {
         let t = self.scene_at.unwrap().elapsed().as_secs_f32();
         let bow = self.welcome == Welcome::Bow;
 
-        self.fill([x - 60. * k, y + 1075. * k, 1390. * k, 190. * k], rgba(0x081608, 0.55), 0., 80. * k); // the shadow on the grass
-        let o = at(OPENING);
-        self.garden(w, h, Some(o), 0.52, 3.2); // it is shady under the roof
-        self.fill([o[0] - 20. * k, o[1] + 10. * k, 620. * k, o[3]], rgba(0xF0BE6E, 0.14), 0., 230. * k); // a lamp under the roof
-        self.fill([o[0], o[1], o[2], 26. * k], rgba(0x0A0F08, 0.45), 0., 18. * k);
         // the boards come down one after another, swing a little and stay
         let since = if bow { t - 2.3 } else { self.skipped.map_or(9., |s| s.elapsed().as_secs_f32()) };
         let clip = Some([0, (y + 522. * k) as i32, w as i32, h as i32]);
@@ -167,24 +230,24 @@ impl App {
             let c = [0., r[0] + r[2] / 2., y + 524. * k, swing];
             self.q(Quad { at: [r[0] + 6. * k, r[1] + 62. * k, r[2] - 6. * k, r[3] - 54. * k], tint: rgba(0x060804, 0.42), a: [0., 13. * k, 0., 0.], c, clip, kind: 1, ..Default::default() });
             let part = |row: f32| [i as f32 / 4., row, 0.25, 0.5];
-            self.q(Quad { at: r, part: part(0.), c, clip, tex: [boards.0, 0, 0], ..Default::default() });
-            if up > 0.01 { self.q(Quad { at: r, part: part(0.5), tint: [up; 4], c, clip, tex: [boards.0, 0, 0], ..Default::default() }); }
+            self.q(Quad { at: r, part: part(0.), c, clip, tex: [boards.0, 0, 0, 0], ..Default::default() });
+            if up > 0.01 { self.q(Quad { at: r, part: part(0.5), tint: [up; 4], c, clip, tex: [boards.0, 0, 0, 0], ..Default::default() }); }
         }
         let a = smooth((since - 0.75) / 0.5);
         if a > 0. { // what the chosen board does
             let c = at([744., 936., 430., 58.]);
-            if let Some(s) = self.pic("stroke.webp") { self.q(Quad { at: c, tint: rgba(0xACCE5C, 0.95 * a), tex: [s.0, 0, 0], ..Default::default() }); }
+            if let Some(s) = self.pic("stroke.webp") { self.q(Quad { at: c, tint: rgba(0xACCE5C, 0.95 * a), tex: [s.0, 0, 0, 0], ..Default::default() }); }
             let s = ACTIONS[self.sel].0;
             self.write(s, c[0] + c[2] / 2., y + 977. * k, 36. * k, 1.15, 0x16220E, a, 0.5, 9999.);
         }
-        self.q(Quad { at: at(STALL), tex: [stall.0, 0, 0], ..Default::default() });
+        self.q(Quad { at: at(STALL), tex: [stall.0, 0, 0, 0], ..Default::default() });
         // the master himself
         let frame = if bow { ((t - 0.45).max(0.) * 60.) as usize } else { usize::MAX };
         if let (Some(m), Some(g)) = (self.master.as_mut(), self.gpu.as_mut()) {
             if let Some(tex) = m.at(g, frame) {
                 let calm = if bow { smooth((t - 3.6) / 2.) } else { 1. }; // he breathes once he stands
                 let breath = (t * std::f32::consts::TAU / 4.2).sin() * 0.0042 * calm;
-                self.q(Quad { at: at(MASTER), a: [0., breath, 0., 0.], b: [0.40, 0.42, 0.46, 0.66], kind: 4, tex: [tex, 0, 0], ..Default::default() });
+                self.q(Quad { at: at(MASTER), a: [0., breath, 0., 0.], b: [0.40, 0.42, 0.46, 0.66], kind: 4, tex: [tex, 0, 0, 0], ..Default::default() });
             }
         }
         self.q(Quad { at: [x + 541. * k, y + 650. * k, 180. * k, 285. * k], tint: rgba(0xFAFAF0, 0.50), kind: 9, ..Default::default() }); // steam
@@ -196,14 +259,14 @@ impl App {
                 let a = smooth(s / 0.14) * (1. - gone);
                 let (px, py) = (568., 749.); // it grows out of his mouth
                 let r = |o: f32| at([px - 8. * size, py - 189. * size + o, 640. * size, 270. * size]);
-                self.q(Quad { at: r(9.), tint: [0., 0., 0., 0.30 * a], tex: [b.0, 0, 0], ..Default::default() });
-                self.q(Quad { at: r(0.), tint: [a; 4], tex: [b.0, 0, 0], ..Default::default() });
+                self.q(Quad { at: r(9.), tint: [0., 0., 0., 0.30 * a], tex: [b.0, 0, 0, 0], ..Default::default() });
+                self.q(Quad { at: r(0.), tint: [a; 4], tex: [b.0, 0, 0, 0], ..Default::default() });
             }
         }
     }
 
     fn loading(&mut self, w: f32, h: f32, time: f32) {
-        if self.period { self.stage_picture(w, h, 0.45); } else { self.garden(w, h, None, 0., 0.); }
+        if self.period { self.stage_picture(w, h, 0.45); } else { self.layer(Still::Garden, w, h, [1.; 4]); self.pond(w, h, 0.); }
         let p = plan(w, h);
         if !self.period { self.name(&p); }
         let (x, y, k) = (if self.period { w / 2. } else { p.name.0 }, if w / h < 1.15 { h * 0.80 } else { h - 290. * p.k }, p.name_k);
@@ -222,7 +285,7 @@ impl App {
         if let Some(s) = self.pic("stage.jpg") {
             let k = (w / s.1).max(h / s.2);
             let (vw, vh) = (w / k / s.1, h / k / s.2);
-            self.q(Quad { at: [0., 0., w, h], part: [(1. - vw) * 0.5, (1. - vh) * 0.45, vw, vh], tint: [light, light, light, 1.], kind: 10, tex: [s.0, 0, 0], ..Default::default() });
+            self.q(Quad { at: [0., 0., w, h], part: [(1. - vw) * 0.5, (1. - vh) * 0.45, vw, vh], tint: [light, light, light, 1.], kind: 10, tex: [s.0, 0, 0, 0], ..Default::default() });
         }
     }
     fn stage(&mut self, w: f32, h: f32) {
@@ -248,7 +311,7 @@ impl App {
         let y = y + (1. - a) * size * 0.5;
         let c = [0., x + w / 2., y + h / 2., turn];
         self.q(Quad { at: [x - 8., y - 2., w + 16., h + 20.], tint: rgba(0x06100A, 0.42 * a), a: [0., 16., 0., 0.], c, kind: 1, ..Default::default() });
-        self.q(Quad { at: [x, y, w, h], part: [0.1, 0.1, (w / 1100.).min(0.85), (h / 1300.).min(0.85)], tint: [a; 4], c, tex: [paper, 0, 0], ..Default::default() });
+        self.q(Quad { at: [x, y, w, h], part: [0.1, 0.1, (w / 1100.).min(0.85), (h / 1300.).min(0.85)], tint: [a; 4], c, tex: [paper, 0, 0, 0], ..Default::default() });
         for (i, l) in ls.iter().enumerate() { self.put(l, x + w / 2., y + pad * 0.42 + row * i as f32 + size * 1.02, INK, a, 0.5, c, None); }
     }
 
@@ -267,7 +330,7 @@ impl App {
         let x = -gw * 0.03 - gw * 0.80 * (1. - inside);
         if inside <= 0. { return; }
         self.fill([x - gw * 0.05, h - gh * 0.75, gw * 0.95, gh], rgba(0x020A08, 0.30 * inside), 0., gh * 0.25);
-        self.q(Quad { at: [x, h - gh, gw, gh], tint: [1.0, 0.97, 0.94, 1.], tex: [tex, 0, 0], ..Default::default() });
+        self.q(Quad { at: [x, h - gh, gw, gh], tint: [1.0, 0.97, 0.94, 1.], tex: [tex, 0, 0, 0], ..Default::default() });
         let (sx, sy, size) = (x + gw * 0.725, h - gh * 0.96, gh * 0.088);
         let on = |from: f32, to: f32| smooth((t - from) / 0.28) * (1. - smooth((t - to) / 0.28));
         match words {
@@ -306,7 +369,7 @@ impl App {
     fn paper(&mut self, at: [f32; 4], a: f32) {
         self.fill([at[0] - 6., at[1], at[2] + 12., at[3] + 12.], rgba(0x06100A, 0.40 * a), 2., 14.);
         let p = self.pic("paper.jpg").map_or(0, |p| p.0);
-        self.q(Quad { at, part: [0., 0., (at[2] / 1100.).min(1.), (at[3] / 1300.).min(1.)], tint: if p == 0 { rgba(0xF6F7EC, a) } else { [a; 4] }, tex: [p, 0, 0], ..Default::default() });
+        self.q(Quad { at, part: [0., 0., (at[2] / 1100.).min(1.), (at[3] / 1300.).min(1.)], tint: if p == 0 { rgba(0xF6F7EC, a) } else { [a; 4] }, tex: [p, 0, 0, 0], ..Default::default() });
     }
 
     // ---------- menus
@@ -356,14 +419,14 @@ impl App {
     }
     fn paper_menu(&mut self, w: f32, h: f32, garden: bool) {
         let a = smooth(self.menu_at.elapsed().as_secs_f32() / 0.26);
-        if garden { self.garden(w, h, None, 0.28 * a, 3.0); } else { self.fill([0., 0., w, h], rgba(0x04100A, 0.45 * a), 0., 0.); }
+        if garden { let f = a * (1. - 0.28 * a); self.layer(Still::Blurred, w, h, [f, f, f, a]); } else { self.fill([0., 0., w, h], rgba(0x04100A, 0.45 * a), 0., 0.); }
         let m = self.menu.take().unwrap();
         let s = self.measure(&m, w, h);
         let u = s.u;
         let y0 = s.y + (1. - a) * 26. * u;
         self.fill([s.x - 20. * u, y0 - 4. * u, s.w + 40. * u, s.h + 46. * u], rgba(0x041006, 0.55 * a), 0., 44. * u);
         let p = self.pic("paper.jpg").map_or(0, |p| p.0);
-        self.q(Quad { at: [s.x, y0, s.w, s.h], tint: if p == 0 { rgba(0xF6F7EC, a) } else { [a; 4] }, tex: [p, 0, 0], ..Default::default() });
+        self.q(Quad { at: [s.x, y0, s.w, s.h], tint: if p == 0 { rgba(0xF6F7EC, a) } else { [a; 4] }, tex: [p, 0, 0, 0], ..Default::default() });
         let (l, r) = (s.x + 62. * u, s.x + s.w - 60. * u);
         let green = 0x34602A;
         let soft = 0x708270;
@@ -399,7 +462,7 @@ impl App {
             if y + s.row < top || y > bottom { continue; }
             let row = &m.rows[*ri];
             let base = y + s.row * 0.5 + size * 0.34;
-            if i == m.sel { self.q(Quad { at: [s.x + 16. * u, y + s.row * 0.11, s.w - 32. * u, s.row * 0.80], tint: rgba(0xBEDC78, 0.9 * a), clip, tex: [stroke, 0, 0], ..Default::default() }); }
+            if i == m.sel { self.q(Quad { at: [s.x + 16. * u, y + s.row * 0.11, s.w - 32. * u, s.row * 0.80], tint: rgba(0xBEDC78, 0.9 * a), clip, tex: [stroke, 0, 0, 0], ..Default::default() }); }
             let mut x = l;
             if m.ticks() {
                 if let Some(on) = row.tick {

@@ -11,9 +11,11 @@ pub struct Gpu {
     dev: ID3D11Device, ctx: ID3D11DeviceContext, swap: IDXGISwapChain1, back: Option<ID3D11RenderTargetView>,
     vs: ID3D11VertexShader, ps: ID3D11PixelShader, cb: ID3D11Buffer, blend: ID3D11BlendState, raster: ID3D11RasterizerState, sampler: ID3D11SamplerState,
     pics: Vec<Option<Pic>>, pub size: (u32, u32), target: Option<Tex>, time: f32,
+    /// There is no graphics card: the processor draws everything.
+    pub weak: bool,
 }
 
-const HEAD: &str = "cbuffer P : register(b0) { float4 U[7]; };\nTexture2D T0 : register(t0); Texture2D T1 : register(t1); Texture2D T2 : register(t2); SamplerState S : register(s0);\n\
+const HEAD: &str = "cbuffer P : register(b0) { float4 U[7]; };\nTexture2D T0 : register(t0); Texture2D T1 : register(t1); Texture2D T2 : register(t2); Texture2D T3 : register(t3); SamplerState S : register(s0);\n\
 #define vec2 float2\n#define vec3 float3\n#define vec4 float4\n#define mix lerp\n#define fract frac\n#define TEX(t,p) t.Sample(S, p)\n#define TEXL(t,p) t.SampleLevel(S, p, 0.0)\n#define TEXM(t,p,l) t.SampleLevel(S, p, l)\n\
 struct V { float4 pos : SV_Position; float2 uv : TEXCOORD0; float2 at : TEXCOORD1; };\n";
 const MAINS: &str = "\nV vs(uint i : SV_VertexID) { V o; o.at = float2(float(i & 1), float(i >> 1)); o.uv = U[1].xy + o.at * U[1].zw;\n float2 q = U[0].xy + o.at * U[0].zw - U[5].yz; float s = sin(U[5].w), c = cos(U[5].w); if (s != 0.0) q = float2(q.x * c - q.y * s, q.x * s + q.y * c);\n float2 p = (q + U[5].yz) / U[6].xy * 2.0 - 1.0; o.pos = float4(p.x, -p.y, 0.0, 1.0); return o; }\n\
@@ -48,9 +50,10 @@ impl Gpu {
         let er = |e: windows::core::Error| e.to_string();
         let (mut dev, mut ctx) = (None, None);
         let levels = [D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0];
-        let mut last = Ok(());
+        let (mut last, mut weak) = (Ok(()), false);
         for (kind, flags) in [(D3D_DRIVER_TYPE_HARDWARE, D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT), (D3D_DRIVER_TYPE_HARDWARE, D3D11_CREATE_DEVICE_BGRA_SUPPORT), (D3D_DRIVER_TYPE_WARP, D3D11_CREATE_DEVICE_BGRA_SUPPORT)] {
             last = D3D11CreateDevice(None, kind, HMODULE::default(), flags, Some(&levels), D3D11_SDK_VERSION, Some(&mut dev), None, Some(&mut ctx)).map_err(er);
+            weak = kind == D3D_DRIVER_TYPE_WARP;
             if last.is_ok() { break; }
         }
         last?;
@@ -75,7 +78,7 @@ impl Gpu {
         dev.CreateBlendState(&b, Some(&mut blend)).map_err(er)?;
         dev.CreateRasterizerState(&D3D11_RASTERIZER_DESC { FillMode: D3D11_FILL_SOLID, CullMode: D3D11_CULL_NONE, ScissorEnable: true.into(), DepthClipEnable: true.into(), ..Default::default() }, Some(&mut raster)).map_err(er)?;
         dev.CreateSamplerState(&D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR, AddressU: D3D11_TEXTURE_ADDRESS_CLAMP, AddressV: D3D11_TEXTURE_ADDRESS_CLAMP, AddressW: D3D11_TEXTURE_ADDRESS_CLAMP, MaxLOD: f32::MAX, ..Default::default() }, Some(&mut sampler)).map_err(er)?;
-        let mut g = Gpu { dev, ctx, swap, back: None, vs: vs.unwrap(), ps: ps.unwrap(), cb: cb.unwrap(), blend: blend.unwrap(), raster: raster.unwrap(), sampler: sampler.unwrap(), pics: vec![], size: (w, h), target: None, time: 0. };
+        let mut g = Gpu { dev, ctx, swap, back: None, vs: vs.unwrap(), ps: ps.unwrap(), cb: cb.unwrap(), blend: blend.unwrap(), raster: raster.unwrap(), sampler: sampler.unwrap(), pics: vec![], size: (w, h), target: None, weak, time: 0. };
         g.texture(1, 1, &[255; 4], false);
         Ok(g)
     }

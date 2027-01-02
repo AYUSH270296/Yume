@@ -13,9 +13,11 @@ struct Pic { id: glow::Texture, fbo: Option<glow::Framebuffer>, w: u32, h: u32, 
 pub struct Gpu {
     gl: glow::Context, surface: Surface<WindowSurface>, context: PossiblyCurrentContext,
     program: glow::Program, vao: glow::VertexArray, u: glow::UniformLocation, pics: Vec<Option<Pic>>, pub size: (u32, u32), target: Option<Tex>, time: f32,
+    /// There is no graphics card: the processor draws everything.
+    pub weak: bool,
 }
 
-const HEAD: &str = "#version 150\nuniform vec4 U[7]; uniform sampler2D T0; uniform sampler2D T1; uniform sampler2D T2;\n#define TEX(t,p) texture(t, p)\n#define TEXL(t,p) textureLod(t, p, 0.0)\n#define TEXM(t,p,l) textureLod(t, p, l)\n";
+const HEAD: &str = "#version 150\nuniform vec4 U[7]; uniform sampler2D T0; uniform sampler2D T1; uniform sampler2D T2; uniform sampler2D T3;\n#define TEX(t,p) texture(t, p)\n#define TEXL(t,p) textureLod(t, p, 0.0)\n#define TEXM(t,p,l) textureLod(t, p, l)\n";
 const VERTEX: &str = "#version 150\nuniform vec4 U[7]; uniform float flip; out vec2 uv; out vec2 at;\nvoid main() { at = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)); uv = U[1].xy + at * U[1].zw;\n vec2 q = U[0].xy + at * U[0].zw - U[5].yz; float s = sin(U[5].w), c = cos(U[5].w); if (s != 0.0) q = vec2(q.x * c - q.y * s, q.x * s + q.y * c);\n vec2 p = (q + U[5].yz) / U[6].xy * 2.0 - 1.0; gl_Position = vec4(p.x, p.y * flip, 0.0, 1.0); }";
 
 #[repr(C)]
@@ -55,11 +57,13 @@ impl Gpu {
             gl.link_program(program);
             if !gl.get_program_link_status(program) { return Err(gl.get_program_info_log(program)); }
             gl.use_program(Some(program));
-            for (i, n) in ["T0", "T1", "T2"].iter().enumerate() { gl.uniform_1_i32(gl.get_uniform_location(program, n).as_ref(), i as i32); }
+            for (i, n) in ["T0", "T1", "T2", "T3"].iter().enumerate() { gl.uniform_1_i32(gl.get_uniform_location(program, n).as_ref(), i as i32); }
             let u = gl.get_uniform_location(program, "U").ok_or("no U")?;
+            let name = gl.get_parameter_string(glow::RENDERER).to_lowercase();
+            let weak = ["software", "llvmpipe", "swiftshader"].iter().any(|n| name.contains(n));
             let vao = gl.create_vertex_array().map_err(|x| e(&x))?;
             gl.bind_vertex_array(Some(vao));
-            let mut g = Gpu { gl, surface, context, program, vao, u, pics: vec![], size: (s.width, s.height), target: None, time: 0. };
+            let mut g = Gpu { gl, surface, context, program, vao, u, pics: vec![], size: (s.width, s.height), target: None, time: 0., weak };
             g.texture(1, 1, &[255; 4], false);
             Ok((g, window))
         }
