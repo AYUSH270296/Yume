@@ -95,9 +95,14 @@ impl App {
         let s = &self.shape;
         [s.ml as f32 / w, s.mt as f32 / h, ((w - (s.ml + s.mr) as f32) / w).max(0.01), ((h - (s.mt + s.mb) as f32) / h).max(0.01)]
     }
+    /// The room is shown once the player has really moved the video onto the old television.
+    fn settled(&self) -> bool {
+        let (s, v, w, h) = (&self.shape, self.tube, self.canvas_size.0 as f32, self.canvas_size.1 as f32);
+        self.room && [(s.ml as f32, v[0]), (s.mt as f32, v[1]), (s.mr as f32, w - v[2]), (s.mb as f32, h - v[3])].iter().all(|(a, b)| a - b > -4.)
+    }
     fn picture(&mut self, w: f32, h: f32) {
         let canvas = self.canvas;
-        if self.room {
+        if self.settled() {
             if let (Some(r), Some(g), Some(_)) = (self.pic("room.jpg"), self.pic("glow.jpg"), Some(())) {
                 let (at, t, hues) = (self.room_rect(), App::GLASS, self.hues);
                 let (px, b) = self.glass(w, h);
