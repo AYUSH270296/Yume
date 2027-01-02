@@ -192,6 +192,7 @@ final class Translator {
         }
         var out = String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         while out.hasPrefix("-") || out.hasPrefix(" ") { out.removeFirst() }
+        out = out.replacingOccurrences(of: " ,", with: ",") // left by names
         out = out.prefix(1).uppercased() + out.dropFirst()
         out = out.replacingOccurrences(of: #" \([^)]{50,}\)"#, with: "", options: .regularExpression) // long explanations
         for m in [". ", "? ", "! "] { // the translator forgets capital letters

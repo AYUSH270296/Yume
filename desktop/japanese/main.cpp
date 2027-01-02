@@ -199,6 +199,7 @@ struct Translator {
     for (char &c : out) if (c == '\n') c = ' ';
     while (!out.empty() && (out[0] == ' ' || out[0] == '-')) out.erase(0, 1);
     if (!out.empty() && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32;
+    for (size_t i; (i = out.find(" ,")) != std::string::npos;) out.erase(i, 1); // left by names
     brief(out); capital(out);
     if (known.size() > 300) known.clear();
     return known[text] = out;
