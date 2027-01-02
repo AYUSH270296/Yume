@@ -50,19 +50,21 @@ play() { # clip name, more options
   grep -qE "piece .*[1-9][0-9]* lines" "$OUT/$1.txt" || { echo "No subtitles were made for $1."; BAD=1; }
 }
 if [ $PART != tv ]; then
-cp "$DOCS/wide.mp4" "$DOCS/wide"; cp "$DOCS/old.mp4" "$DOCS/old"; cp "$DOCS/wide.mp4" "$DOCS/Samurai night"; cp "$DOCS/wide.mp4" "$DOCS/Late nsfw show"
+cp "$DOCS/wide.mp4" "$DOCS/wide"; cp "$DOCS/old.mp4" "$DOCS/old"; cp "$DOCS/wide.mp4" "$DOCS/Samurai night"; cp "$DOCS/wide.mp4" "$DOCS/Late nsfw show"; for f in "Samurai night" "Late nsfw show"; do cp "$DOCS/$f" "$DOCS/$f.mp4"; done
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape; sleep 5; shot startwide
 clip fast "scale=1280:720" fast.mp4; cp "$W/fast.mp4" "$DOCS/fast"
-play wide; play old -landscape; play fast
+if [ "$(uname -m)" = arm64 ]; then play wide; play old -landscape; play fast
+else # without an ending mpv would play them, and the graphics of an Intel Mac's simulator crash with mpv
+  E=.mp4; play wide.mp4; play old.mp4 -landscape; cp "$W/fast.mp4" "$DOCS/fast.mp4"; play fast.mp4; fi
 # The buttons at the sides: to the next file of the folder and back.
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo bars.mp4 -steps; sleep 9; shot steps; sleep 50; grep -E "^.*(step|now) " "$DOCS/log.txt" | head -12
 [ "$(grep -c "step -*1" "$DOCS/log.txt")" = 3 ] && alive || { echo "The side buttons do not work."; BAD=1; }
-echo "fast talk: $(grep -c '^[^ ]*   [^r]' "$OUT/fast.txt") lines of about 20 sentences"
-xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Samurai night"; sleep 3; shot theatre
-xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Late nsfw show"; for i in 1 2 3 4; do sleep 1.5; shot "cheeky$i"; done
+echo "fast talk: $(grep -c '^[^ ]*   [^r]' "$OUT/fast${E:-}.txt") lines of about 20 sentences"
+xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Samurai night${E:-}"; sleep 3; shot theatre
+xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Late nsfw show${E:-}"; for i in 1 2 3 4; do sleep 1.5; shot "cheeky$i"; done
 # Open and close the player many times: does it ever get stuck?
 for n in 1 2 3 4 $([ "$(uname -m)" = arm64 ] && echo 5 6 7 8); do
-  xcrun simctl launch --terminate-running-process "$ID" $APP $([ $((n % 2)) = 0 ] && echo -landscape) -demo old
+  xcrun simctl launch --terminate-running-process "$ID" $APP $([ $((n % 2)) = 0 ] && echo -landscape) -demo "old${E:-}"
   for i in $(seq 1 30); do sleep 3; grep -qE "works on|Japanese engine" "$DOCS/log.txt" && break; done # these machines can be very slow
   grep -qE "works on|Japanese engine" "$DOCS/log.txt" && echo "start $n ok" || { echo "start $n STUCK"; stuck; BAD=1; }
 done
