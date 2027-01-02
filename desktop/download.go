@@ -238,12 +238,12 @@ func (a *App) fetchLoop() {
 		size := ""
 		for _, m := range models {
 			if m.File == model {
-				size, _, _ = strings.Cut(m.Label[strings.Index(m.Label, "- ")+2:], ",")
+				size = m.size()
 			}
 		}
 		shown := -10
 		err := download(ctx, a.models, model, func(p int) {
-			text := fmt.Sprintf("Getting the speech model: %d%% of %s", p, size)
+			text := fmt.Sprintf("Getting the subtitle engine: %d%% of %s", p, size)
 			a.mpv.call("script-message-to", "yume", "fetch", text+" (one time only)")
 			if p/10 != shown/10 { // over a video, only now and then
 				shown = p
@@ -253,7 +253,7 @@ func (a *App) fetchLoop() {
 		a.mpv.call("script-message-to", "yume", "fetch", "")
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintln(a.log, "model:", err)
-			a.mpv.call("script-message-to", "yume", "fetch", "The speech model could not be downloaded yet. Trying again... ("+err.Error()+")")
+			a.mpv.call("script-message-to", "yume", "fetch", "The subtitle engine is not here yet. Is the internet on? Trying again...")
 			select {
 			case <-ctx.Done():
 			case <-time.After(15 * time.Second):

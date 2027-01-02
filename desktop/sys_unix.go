@@ -28,8 +28,6 @@ func gently(c *exec.Cmd) {
 
 func killWithParent() {}
 
-func ipcName(tmp string) string { return filepath.Join(tmp, "ipc") }
-
 func dialIPC(name string) (io.ReadWriteCloser, error) { return net.Dial("unix", name) }
 
 func dataDir() string {
@@ -42,10 +40,9 @@ func dataDir() string {
 
 func tools(appDir string) (string, []string) {
 	if runtime.GOOS == "darwin" {
-		res := filepath.Join(appDir, "..", "Resources")
-		return filepath.Join(res, "mpv.app", "Contents", "MacOS", "mpv"), []string{filepath.Join(res, "whisper-server")}
+		return filepath.Join(appDir, "yume-player"), []string{filepath.Join(appDir, "..", "Resources", "whisper-server")}
 	}
-	return filepath.Join(appDir, "engine", "mpv"), []string{filepath.Join(appDir, "engine", "whisper-gpu"), filepath.Join(appDir, "engine", "whisper-server")}
+	return filepath.Join(appDir, "yume-player"), []string{filepath.Join(appDir, "whisper-gpu"), filepath.Join(appDir, "whisper-server")}
 }
 
 func pickFile() string {
@@ -91,5 +88,3 @@ func onBattery() bool {
 	out, _ := exec.Command("pmset", "-g", "batt").Output()
 	return strings.Contains(string(out), "Battery Power")
 }
-
-func brandWindow(int, <-chan struct{}) {}

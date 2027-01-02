@@ -26,12 +26,7 @@ func look() machine {
 	return machine{ram: memoryGB(), cores: runtime.NumCPU(), modern: cpu.X86.HasAVX2 && cpu.X86.HasFMA && cpu.X86.HasBMI2, portable: onBattery()}
 }
 
-var powers = [][2]string{
-	{"auto", "Automatic - fits this computer"},
-	{"light", "Light - cool and quiet, for older computers and battery"},
-	{"balanced", "Balanced"},
-	{"max", "Maximum - best quality, uses everything"},
-}
+var powers = [][2]string{{"auto", "Automatic"}, {"light", "Light, cool and quiet"}, {"balanced", "Balanced"}, {"max", "Maximum, uses everything"}}
 
 // power is the level in use: light, balanced or max. Call it with the lock held.
 func (a *App) power() string {

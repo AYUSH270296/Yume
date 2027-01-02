@@ -14,10 +14,11 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version: stable, cache: false }
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq glslc nsis cmake unzip luajit
-          source scripts/versions.sh && pip install --break-system-packages "ziglang==$ZIG" pillow
+          sudo apt-get update -qq && sudo apt-get install -y -qq glslc nsis cmake unzip luajit mingw-w64 libgl-dev
+          source scripts/versions.sh && pip install --break-system-packages "ziglang==$ZIG"
       - run: tests/check-lua.sh
       - run: (cd desktop && go vet . && GOOS=windows go vet . && go test .)
+      - run: (cd desktop/window && cargo test --release --locked)
       - run: scripts/build-windows.sh
       - uses: actions/upload-artifact@v4
         with: { name: Yume-Windows, path: dist/Yume-Setup.exe }
@@ -35,6 +36,10 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version: stable, cache: false }
       - run: scripts/build-mac.sh ${{ matrix.arch }}
+      - run: tests/check-mac.sh ${{ matrix.arch }} # opens the finished app and takes pictures of it
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "Mac-check-${{ matrix.arch }}", path: dist/check }
       - uses: actions/upload-artifact@v4
         with: { name: "Yume-Mac-${{ matrix.arch }}", path: dist/*.dmg }
   iphone-check:

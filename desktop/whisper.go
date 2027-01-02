@@ -20,14 +20,25 @@ import (
 	"time"
 )
 
-type Model struct{ File, Label string }
+type Model struct {
+	File, Name, Kana, Note string
+	MB                     int
+}
 
 var models = []Model{
-	{japaneseModel, "Japanese - 305 MB, new: quick and good, understands only Japanese"},
-	{"ggml-base-q8_0.bin", "Fast - 78 MB, rough translations"},
-	{"ggml-small-q8_0.bin", "Balanced - 252 MB"},
-	{"ggml-medium-q5_0.bin", "Good - 514 MB, much better for Japanese"},
-	{"ggml-large-v3-q5_0.bin", "Best - 1.1 GB, slow; for video files, not live TV"},
+	{japaneseModel, "Japanese", "日本語", "quick and good, only Japanese", 305},
+	{"ggml-base-q8_0.bin", "Fast", "速い", "rough translations", 78},
+	{"ggml-small-q8_0.bin", "Balanced", "普通", "", 252},
+	{"ggml-medium-q5_0.bin", "Good", "良い", "much better for Japanese", 514},
+	{"ggml-large-v3-q5_0.bin", "Best", "最高", "slow, not for live TV", 1081},
+}
+
+// size in words, as people write it.
+func (m Model) size() string {
+	if m.MB >= 1000 {
+		return fmt.Sprintf("%.1f GB", float64(m.MB)/1000)
+	}
+	return fmt.Sprintf("%d MB", m.MB)
 }
 
 const (

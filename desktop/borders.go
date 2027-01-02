@@ -63,7 +63,7 @@ func (a *App) lookAtChannel(src string) {
 		a.mu.Unlock()
 		if ok && same {
 			n := func(v int) string { return fmt.Sprint(v) }
-			a.mpv.call("script-message-to", "yume", "borders", n(l), n(r), n(t), n(b), n(img.Bounds().Dx()), n(img.Bounds().Dy()))
+			a.mpv.call("script-message-to", "bars", "borders", n(l), n(r), n(t), n(b), n(img.Bounds().Dx()), n(img.Bounds().Dy()))
 		}
 	}()
 }

@@ -4,18 +4,13 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	_ "embed"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"runtime/debug"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,68 +18,8 @@ import (
 	"time"
 )
 
-//go:embed assets/mpv.conf
-var mpvConf []byte
-
-//go:embed assets/input.conf
-var inputConf []byte
-
-//go:embed assets/yume.lua
-var luaUI []byte
-
 //go:embed assets/silero-vad.bin
 var vadModel []byte
-
-//go:embed assets/scene.jpg
-var sceneJPG []byte
-
-//go:embed assets/plain.jpg
-var plainJPG []byte
-
-//go:embed assets/blink.png
-var blinkPNG []byte
-
-//go:embed assets/bursts.png
-var burstsPNG []byte
-
-//go:embed assets/menu.png
-var menuPNG []byte
-
-//go:embed assets/panels.png
-var panelsPNG []byte
-
-//go:embed assets/stage.png
-var stagePNG []byte
-
-//go:embed assets/room.jpg
-var roomJPG []byte
-
-//go:embed assets/glow.jpg
-var glowJPG []byte
-
-//go:embed assets/panes.png
-var panesPNG []byte
-
-//go:embed assets/room.glsl
-var roomGLSL []byte
-
-//go:embed assets/autocrop.lua
-var cropUI []byte
-
-//go:embed assets/curtain.png
-var curtainPNG []byte
-
-//go:embed assets/cast.png
-var castPNG []byte
-
-//go:embed assets/bubbles.png
-var bubblesPNG []byte
-
-//go:embed assets/cameo.png
-var cameoPNG []byte
-
-//go:embed assets/notes.png
-var notesPNG []byte
 
 //go:embed assets/check.wav
 var checkWAV []byte
@@ -112,9 +47,8 @@ type Config struct {
 	Trim      bool   // take off black bars that are part of the video
 	Frame     string // what surrounds pictures that do not fill the screen: auto, glow, room or black
 	Guests    bool   // small greetings for everyday shows
+	Quiet     bool   // no wooden clack when Yume opens
 }
-
-var themes = [][2]string{{"auto", "Automatic - rakugo theatre for samurai and jidaigeki, Yume for the rest"}, {"yume", "Yume - the maiko and the moon"}, {"rakugo", "Rakugo theatre - always"}}
 
 func yesNo(b bool) string {
 	if b {
@@ -157,9 +91,7 @@ type App struct {
 	madeWith     string  // model of the first subtitles of this video
 	pc           machine
 	powerChanged chan struct{}
-	battery      bool   // running on battery now
-	art          string // unpacked pictures
-	pictures     int    // start pictures chosen since the start
+	battery      bool // running on battery now
 	fetching     bool
 	ytMu         sync.Mutex
 	ytTry        string // YouTube link being opened, for one more try with fresh tools
@@ -182,8 +114,6 @@ var languages = [][2]string{{"auto", "Detect automatically"}, {"ja", "Japanese"}
 	{"uk", "Ukrainian"}, {"pl", "Polish"}, {"es", "Spanish"}, {"fr", "French"}, {"de", "German"}, {"it", "Italian"}, {"pt", "Portuguese"},
 	{"nl", "Dutch"}, {"th", "Thai"}, {"vi", "Vietnamese"}, {"id", "Indonesian"}}
 
-func randomHex() string { b := make([]byte, 8); rand.Read(b); return hex.EncodeToString(b) }
-
 func main() {
 	killWithParent()
 	exe, err := os.Executable()
@@ -197,22 +127,20 @@ func main() {
 		cfg: Config{Subs: true, Lang: "auto", Translate: true, Model: "auto", Power: "auto", Auto: smallModel, Theme: "auto", Cheeky: true, Guests: true, Frame: "auto", Trim: true}}
 	a.mpvExe, a.whisperExes = tools(filepath.Dir(exe))
 	a.models = filepath.Join(a.dir, "models")
-	conf := filepath.Join(a.dir, "player")
-	for _, d := range []string{a.models, filepath.Join(conf, "scripts")} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			fatal("Could not create the settings folder: " + err.Error())
+	pipe := ""
+	for i, v := range os.Args {
+		if v == "--pipe" && i+1 < len(os.Args) {
+			pipe = os.Args[i+1]
 		}
 	}
-	for name, data := range map[string][]byte{
-		filepath.Join(conf, "mpv.conf"): mpvConf, filepath.Join(conf, "input.conf"): inputConf,
-		filepath.Join(conf, "scripts", "yume.lua"): luaUI, filepath.Join(conf, "scripts", "autocrop.lua"): cropUI, filepath.Join(a.models, "silero-vad.bin"): vadModel,
-	} {
-		if err := os.WriteFile(name, data, 0o644); err != nil {
-			fatal("Could not write settings: " + err.Error())
-		}
+	if pipe == "" {
+		fatal("This is a part of Yume. Please start Yume itself.")
 	}
-	if f, err := os.OpenFile(filepath.Join(conf, "user.conf"), os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-		f.Close()
+	if err := os.MkdirAll(a.models, 0o755); err != nil {
+		fatal("Could not create the settings folder: " + err.Error())
+	}
+	if err := os.WriteFile(filepath.Join(a.models, "silero-vad.bin"), vadModel, 0o644); err != nil {
+		fatal("Could not write settings: " + err.Error())
 	}
 	if b, err := os.ReadFile(filepath.Join(a.dir, "settings.json")); err == nil {
 		json.Unmarshal(b, &a.cfg)
@@ -250,42 +178,16 @@ func main() {
 	defer os.RemoveAll(a.tmp)
 	a.srt = filepath.Join(a.tmp, "ai.srt")
 
-	pipe := ipcName(a.tmp)
-	args := []string{"--config-dir=" + conf, "--input-ipc-server=" + pipe, "--no-terminal",
-		"--script-opts-append=ytdl_hook-ytdl_path=" + a.toolPath("yt-dlp"),
-		"--ytdl-raw-options-append=js-runtimes=deno:" + a.toolPath("deno"),
-		"--ytdl-format=bestvideo[height<=1080]+bestaudio/best"}
-	if f := map[string]string{"windows": "Segoe UI Semibold", "darwin": "Avenir Next Demi Bold"}[runtime.GOOS]; f != "" {
-		args = append(args, "--sub-font="+f, "--osd-font="+f)
-	}
-	a.art = filepath.Join(a.dir, "art")
-	if err := prepareArt(a.art); err == nil {
-		if p := ownPicture(a.dir); p != "" && writeOwnScene(p, filepath.Join(a.art, "own0.bgra")) == nil {
-			args = append(args, "--script-opts-append=yume-scene=own0")
-		}
-		args = append(args, "--script-opts-append=yume-art="+a.art, "--script-opts-append=yume-theme="+a.cfg.Theme, "--script-opts-append=yume-cheeky="+yesNo(a.cfg.Cheeky), "--script-opts-append=yume-guests="+yesNo(a.cfg.Guests), "--script-opts-append=yume-frame="+a.cfg.Frame, "--script-opts-append=yume-trim="+yesNo(a.cfg.Trim), "--script-opts-append=yume-top="+yesNo(a.cfg.Top))
-	}
-	cmd := exec.Command(a.mpvExe, append(append(args, "--"), os.Args[1:]...)...)
-	if err := cmd.Start(); err != nil {
-		fatal("Could not start the player engine. Please unpack the whole folder and try again.\n\n" + err.Error())
-	}
-	gone := make(chan struct{})
-	go func() { cmd.Wait(); close(gone) }()
-	go brandWindow(cmd.Process.Pid, gone)
+	os.RemoveAll(filepath.Join(a.dir, "art")) // from Yume 1
 	for i := 0; a.mpv == nil; i++ {
 		if c, err := dialIPC(pipe); err == nil {
 			a.mpv = newMPV(c)
 			break
 		}
-		select {
-		case <-gone:
-			fatal("The player closed while starting.")
-		case <-time.After(100 * time.Millisecond):
-		}
 		if i > 600 {
-			cmd.Process.Kill()
 			fatal("The player did not respond while starting.")
 		}
+		time.Sleep(50 * time.Millisecond)
 	}
 	if a.cfg.Playlist != "" {
 		go a.loadPlaylist(a.cfg.Playlist, false)
@@ -308,7 +210,6 @@ func main() {
 	case <-a.engineDone:
 	case <-time.After(5 * time.Second):
 	}
-	<-gone
 }
 
 func (a *App) save() {
@@ -503,13 +404,42 @@ func (a *App) fullPath() string {
 	return p
 }
 
-func (a *App) menu(id, title string, items []string, def int, pick func(int)) {
-	a.menuPick[id] = pick
-	b, _ := json.Marshal(map[string]any{"id": id, "title": title, "items": items, "default": max(1, def)})
+// Item is a row of a menu: what it is, the same in Japanese, and how it is set now.
+type Item struct {
+	Text  string  `json:"t"`
+	Kana  string  `json:"j,omitempty"`
+	Value string  `json:"v,omitempty"`
+	Tick  *bool   `json:"c,omitempty"`
+	Bytes float64 `json:"b,omitempty"`
+	Key   string  `json:"k,omitempty"`
+}
+
+type sheet struct {
+	id, title, kana, note string
+	search                bool
+	items                 []Item
+	def                   int // the chosen row, from 1
+}
+
+func (a *App) menu(m sheet, pick func(int)) {
+	a.menuPick[m.id] = pick
+	b, _ := json.Marshal(map[string]any{"id": m.id, "title": m.title, "jp": m.kana, "note": m.note, "search": m.search, "items": m.items, "default": max(1, m.def)})
 	// Large channel lists go through a file; the player limits message size.
 	f := filepath.Join(a.tmp, "menu.json")
 	os.WriteFile(f, b, 0o600)
 	a.mpv.call("script-message-to", "yume", "show-menu-file", f)
+}
+
+// choices turns a list of names into rows and marks the one in use.
+func choices(list [][2]string, now string) (items []Item, def int) {
+	for i, l := range list {
+		v := ""
+		if l[0] == now {
+			def, v = i+1, "●"
+		}
+		items = append(items, Item{Text: l[1], Value: v})
+	}
+	return
 }
 
 func onOff(b bool) string {
@@ -526,6 +456,14 @@ func (a *App) command(name string, args []string) {
 			if i, err := strconv.Atoi(args[1]); err == nil && a.menuPick[args[0]] != nil && i > 0 {
 				a.menuPick[args[0]](i - 1)
 			}
+		}
+	case "ticked":
+		if len(args) > 1 && args[0] == "clean" {
+			a.deleteEngines(args[1:])
+		}
+	case "reopen": // back from a menu to the one before
+		if f := map[string]func(){"main": a.mainMenu, "subs": a.subsMenu, "picture": a.pictureMenu, "look": a.lookMenu, "groups": a.groupMenu}[strings.Join(args, "")]; f != nil {
+			f()
 		}
 	case "menu":
 		a.mainMenu()
@@ -606,45 +544,6 @@ func place(top bool) string {
 	return "bottom"
 }
 
-func (a *App) pictureMenu() {
-	frames := [][2]string{{"auto", "Automatic - kotatsu room for 4:3, soft glow for the rest"}, {"glow", "Soft glow from the picture"},
-		{"room", "Kotatsu room, whenever the picture fits   (K)"}, {"black", "Plain black"}}
-	a.mu.Lock()
-	now, trim := a.cfg.Frame, a.cfg.Trim
-	a.mu.Unlock()
-	items, def := []string{}, 1
-	for i, f := range frames {
-		items = append(items, "Around the picture: "+f[1])
-		if f[0] == now {
-			def = i + 1
-		}
-	}
-	shapes := []string{"no", "4:3", "16:9", "2.35:1"}
-	items = append(items, "Zoom to fill the screen: "+onOff(a.mpv.num("panscan") > 0)+"   (Z)", "Take off black bars inside the video: "+onOff(trim),
-		"Shape: as intended", "Shape: force 4:3", "Shape: force 16:9", "Shape: force 2.35:1")
-	n := len(frames)
-	a.menu("picture", "Picture:", items, def, func(i int) {
-		switch {
-		case i < n:
-			a.mu.Lock()
-			a.cfg.Frame = frames[i][0]
-			a.save()
-			a.mu.Unlock()
-			a.mpv.call("script-message-to", "yume", "frame", frames[i][0])
-		case i == n:
-			a.mpv.call("cycle-values", "panscan", "1", "0")
-		case i == n+1:
-			a.mu.Lock()
-			a.cfg.Trim = !trim
-			a.save()
-			a.mu.Unlock()
-			a.mpv.call("script-message-to", "yume", "trim", yesNo(!trim))
-		default:
-			a.mpv.set("video-aspect-override", shapes[i-n-2])
-		}
-	})
-}
-
 // powerLoop notices when the computer is plugged in or unplugged.
 func (a *App) powerLoop() {
 	for {
@@ -661,236 +560,6 @@ func (a *App) powerLoop() {
 		case <-time.After(30 * time.Second):
 		}
 	}
-}
-
-func (a *App) powerMenu() {
-	a.mu.Lock()
-	now, level := a.cfg.Power, a.power()
-	a.mu.Unlock()
-	items, def := []string{}, 1
-	for i, p := range powers {
-		s := p[1]
-		if p[0] == "auto" {
-			s += " (now: " + level + ")"
-		}
-		items = append(items, s)
-		if p[0] == now {
-			def = i + 1
-		}
-	}
-	a.menu("power", "Performance:", items, def, func(i int) {
-		a.mu.Lock()
-		a.cfg.Power = powers[i][0]
-		if powers[i][0] == "max" {
-			a.cfg.Tuned = false // allow a look at the best model
-		}
-		a.save()
-		a.mu.Unlock()
-		select {
-		case a.powerChanged <- struct{}{}:
-		default:
-		}
-		a.mpv.osd("Performance: " + powers[i][1])
-	})
-}
-
-// choosePicture puts a picture of the viewer's own on the start screen.
-func (a *App) choosePicture() {
-	f := pickFile()
-	if f == "" {
-		return
-	}
-	a.mu.Lock()
-	a.pictures++
-	name := fmt.Sprintf("own%d", a.pictures)
-	a.mu.Unlock()
-	ext := strings.ToLower(filepath.Ext(f))
-	if ext == ".jpeg" {
-		ext = ".jpg"
-	}
-	err := writeOwnScene(f, filepath.Join(a.art, name+".bgra"))
-	if err != nil || (ext != ".png" && ext != ".jpg") {
-		a.mpv.osd("Please choose a PNG or JPG picture.")
-		return
-	}
-	b, err := os.ReadFile(f)
-	if err == nil {
-		os.Remove(filepath.Join(a.dir, "start.png"))
-		os.Remove(filepath.Join(a.dir, "start.jpg"))
-		err = os.WriteFile(filepath.Join(a.dir, "start"+ext), b, 0o644)
-	}
-	if err != nil {
-		fmt.Fprintln(a.log, "picture:", err)
-	}
-	a.mpv.call("script-message-to", "yume", "scene", name)
-	a.mpv.osd("Your picture is on the start screen now.")
-}
-
-func (a *App) themeMenu() {
-	a.mu.Lock()
-	c := a.cfg
-	a.mu.Unlock()
-	items, def := []string{}, 1
-	for i, t := range themes {
-		items = append(items, t[1])
-		if t[0] == c.Theme {
-			def = i + 1
-		}
-	}
-	items = append(items, "Little greetings for everyday shows: "+onOff(c.Guests), "Cheeky visitor for naughty titles: "+onOff(c.Cheeky))
-	own := ownPicture(a.dir)
-	items = append(items, "Use my own start picture...   (PNG or JPG)")
-	if own != "" {
-		items = append(items, "Bring back the maiko")
-	}
-	a.menu("theme", "Theme:", items, def, func(i int) {
-		if n := len(themes) + 2; i == n {
-			go a.choosePicture()
-			return
-		} else if i == n+1 {
-			os.Remove(own)
-			a.mpv.call("script-message-to", "yume", "scene", "scene")
-			return
-		}
-		a.mu.Lock()
-		if i < len(themes) {
-			a.cfg.Theme = themes[i][0]
-		} else if i == len(themes) {
-			a.cfg.Guests = !a.cfg.Guests
-		} else {
-			a.cfg.Cheeky = !a.cfg.Cheeky
-		}
-		theme, cheeky, guests := a.cfg.Theme, yesNo(a.cfg.Cheeky), yesNo(a.cfg.Guests)
-		a.save()
-		a.mu.Unlock()
-		a.mpv.call("script-message-to", "yume", "config", theme, cheeky, guests)
-	})
-}
-
-func (a *App) mainMenu() {
-	binding := func(s string) func() { return func() { a.mpv.call("script-binding", s) } }
-	entries := []struct {
-		label string
-		do    func()
-	}{
-		{"Open video or playlist file...   (O)", func() { a.command("open", nil) }},
-		{"Open YouTube link, web link or IPTV playlist...   (U)", func() { a.command("link", nil) }},
-		{"Channels   (C)", a.groupMenu},
-		{"AI subtitle settings   (Shift+A)", a.subsMenu},
-		{"Save AI subtitles as .srt   (Ctrl+S)", a.export},
-		{"Recent videos", binding("select/select-watch-history")},
-		{"Audio track", binding("select/select-aid")},
-		{"Subtitle track", binding("select/select-sid")},
-		{"Add subtitle file...", func() {
-			go func() {
-				if f := pickFile(); f != "" {
-					a.mpv.call("sub-add", f, "select")
-				}
-			}()
-		}},
-		{"Chapters", binding("select/select-chapter")},
-		{"Playlist", binding("select/select-playlist")},
-		{"Playback speed", a.speedMenu},
-		{"Audio output device", binding("select/select-audio-device")},
-		{"Take a screenshot   (S)", func() { a.mpv.call("screenshot") }},
-		{"Fullscreen   (F)", func() { a.mpv.call("cycle", "fullscreen") }},
-		{"Picture: shape and surroundings", a.pictureMenu},
-		{"Performance: light, balanced or maximum", a.powerMenu},
-		{"Theme", a.themeMenu},
-		{"Close video", func() { a.mpv.call("script-message", "yume", "close") }},
-		{"All keyboard shortcuts", binding("select/select-binding")},
-	}
-	items := make([]string, len(entries))
-	for i, e := range entries {
-		items[i] = e.label
-	}
-	a.menu("main", "Menu:", items, 1, func(i int) { entries[i].do() })
-}
-
-func (a *App) qualities() []Model {
-	list := []Model{{"auto", "Automatic - the best your computer keeps up with"}}
-	for _, m := range models {
-		if m.File != japaneseModel || a.japaneseExe() != "" {
-			list = append(list, m)
-		}
-	}
-	return list
-}
-
-func (a *App) speedMenu() {
-	s := []string{"0.5", "0.75", "1", "1.25", "1.5", "1.75", "2"}
-	a.menu("speed", "Playback speed:", s, 3, func(i int) { f, _ := strconv.ParseFloat(s[i], 64); a.mpv.set("speed", f) })
-}
-
-func (a *App) subsMenu() {
-	a.mu.Lock()
-	c := a.cfg
-	a.mu.Unlock()
-	lang, model, out := c.Lang, c.Model, "same language as the speech"
-	for _, l := range languages {
-		if l[0] == c.Lang {
-			lang = l[1]
-		}
-	}
-	for _, m := range a.qualities() {
-		if m.File == c.Model {
-			model = m.Label
-		}
-	}
-	if c.Translate {
-		out = "English translation"
-	}
-	a.menu("subs", "AI subtitles:", []string{
-		"AI subtitles: " + onOff(c.Subs), "Spoken language: " + lang, "Show: " + out, "Quality: " + model,
-		"Pause the video when subtitles are not ready: " + onOff(c.Sync), "Place: at the " + place(c.Top) + "   (T)", "Show the Japanese too: " + onOff(c.Both) + "   (J)", "Save as .srt",
-	}, 1, func(i int) {
-		switch i {
-		case 0:
-			a.command("toggle", nil)
-		case 1:
-			var names []string
-			def := 1
-			for i, l := range languages {
-				names = append(names, l[1])
-				if l[0] == c.Lang {
-					def = i + 1
-				}
-			}
-			a.menu("lang", "Language spoken in the video:", names, def, func(i int) {
-				a.change(func(c *Config) { c.Lang = languages[i][0] })
-				a.subsMenu()
-			})
-		case 2:
-			a.change(func(c *Config) { c.Translate = !c.Translate })
-			a.subsMenu()
-		case 3:
-			var names []string
-			def := 1
-			for i, m := range a.qualities() {
-				names = append(names, m.Label)
-				if m.File == c.Model {
-					def = i + 1
-				}
-			}
-			a.menu("model", "Subtitle quality:", names, def, func(i int) {
-				a.change(func(c *Config) { c.Model = a.qualities()[i].File })
-			})
-		case 4:
-			a.mu.Lock()
-			a.cfg.Sync = !a.cfg.Sync
-			a.save()
-			a.mu.Unlock()
-			a.subsMenu()
-		case 5:
-			a.command("place", nil)
-			a.subsMenu()
-		case 6:
-			a.command("japanese", nil)
-			a.subsMenu()
-		case 7:
-			a.export()
-		}
-	})
 }
 
 // open plays a file or link, or loads it as a channel list.
@@ -943,64 +612,6 @@ func (a *App) loadPlaylist(src string, show bool) bool {
 		a.mpv.call("script-message", "yume", "channels")
 	}
 	return true
-}
-
-func (a *App) groupMenu() {
-	a.mu.Lock()
-	list := a.channels
-	a.mu.Unlock()
-	if len(list) == 0 {
-		a.mpv.osd("No channels yet. Paste your IPTV playlist link.")
-		a.command("link", nil)
-		return
-	}
-	count := map[string]int{}
-	for _, c := range list {
-		count[c.Group]++
-	}
-	if len(count) == 1 {
-		a.channelMenu("")
-		return
-	}
-	var groups []string
-	for g := range count {
-		groups = append(groups, g)
-	}
-	sort.Strings(groups)
-	items := []string{fmt.Sprintf("All channels (%d)", len(list))}
-	for _, g := range groups {
-		items = append(items, fmt.Sprintf("%s (%d)", g, count[g]))
-	}
-	a.menu("groups", "Channel group (type to search):", items, 1, func(i int) {
-		if i == 0 {
-			a.channelMenu("")
-		} else {
-			a.channelMenu(groups[i-1])
-		}
-	})
-}
-
-func (a *App) channelMenu(group string) {
-	a.mu.Lock()
-	list, now := a.channels, a.channel
-	a.mu.Unlock()
-	var names []string
-	var index []int
-	def := 1
-	for i, c := range list {
-		if group == "" || c.Group == group {
-			if i == now {
-				def = len(names) + 1
-			}
-			names, index = append(names, c.Name), append(index, i)
-		}
-	}
-	a.menu("channels", "Channel (type to search):", names, def, func(i int) {
-		a.mu.Lock()
-		a.zap = index
-		a.mu.Unlock()
-		a.playChannel(list, index[i])
-	})
 }
 
 func (a *App) playChannel(list []Channel, i int) {
