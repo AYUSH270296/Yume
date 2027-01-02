@@ -151,6 +151,7 @@ type App struct {
 	nowait       bool      // the viewer pressed play while we were waiting
 	ready        bool      // the speech engine is running
 	modelHere    bool
+	foreign      bool    // this video is not in Japanese, so the Japanese engine is no use
 	quickCost    float64 // the same for the small model, when both are loaded
 	madeWith     string  // model of the first subtitles of this video
 	pc           machine
@@ -376,7 +377,7 @@ func (a *App) fileLoaded() {
 	path := a.fullPath()
 	a.restart()
 	a.mu.Lock()
-	a.playing, a.network, a.native, a.nowait = true, network, false, false
+	a.playing, a.network, a.native, a.nowait, a.foreign = true, network, false, false, false
 	a.holding = false
 	a.flowing, a.flowShort, a.flowPos = false, false, 0
 	a.mu.Unlock()
@@ -413,12 +414,9 @@ func (a *App) fileLoaded() {
 			a.mu.Unlock()
 		}
 	}
+	here := a.have(a.modelFor(network))
 	a.mu.Lock()
-	_, err := os.Stat(filepath.Join(a.models, a.cfg.Auto))
-	if a.cfg.Model != "auto" {
-		_, err = os.Stat(filepath.Join(a.models, a.cfg.Model))
-	}
-	a.modelHere = err == nil
+	a.modelHere = here
 	hold := a.cfg.Subs && a.modelHere && !a.native && len(a.track.done) == 0
 	a.mu.Unlock()
 	var tracks []mpvTrack
@@ -796,8 +794,14 @@ func (a *App) mainMenu() {
 	a.menu("main", "Menu:", items, 1, func(i int) { entries[i].do() })
 }
 
-func qualities() []Model {
-	return append([]Model{{"auto", "Automatic - the best your computer keeps up with"}}, models...)
+func (a *App) qualities() []Model {
+	list := []Model{{"auto", "Automatic - the best your computer keeps up with"}}
+	for _, m := range models {
+		if m.File != japaneseModel || a.japaneseExe() != "" {
+			list = append(list, m)
+		}
+	}
+	return list
 }
 
 func (a *App) speedMenu() {
@@ -815,7 +819,7 @@ func (a *App) subsMenu() {
 			lang = l[1]
 		}
 	}
-	for _, m := range qualities() {
+	for _, m := range a.qualities() {
 		if m.File == c.Model {
 			model = m.Label
 		}
@@ -849,14 +853,14 @@ func (a *App) subsMenu() {
 		case 3:
 			var names []string
 			def := 1
-			for i, m := range qualities() {
+			for i, m := range a.qualities() {
 				names = append(names, m.Label)
 				if m.File == c.Model {
 					def = i + 1
 				}
 			}
 			a.menu("model", "Subtitle quality:", names, def, func(i int) {
-				a.change(func(c *Config) { c.Model = qualities()[i].File })
+				a.change(func(c *Config) { c.Model = a.qualities()[i].File })
 			})
 		case 4:
 			a.mu.Lock()

@@ -26,6 +26,9 @@ var downloading sync.Map // one download per file at a time
 // download fetches a model in pieces. When it is interrupted, for example by another channel, a lost
 // connection or closing the app, it goes on later from where it was.
 func download(ctx context.Context, dir, file string, progress func(int)) error {
+	if file == japaneseModel {
+		return downloadJapanese(ctx, dir, progress)
+	}
 	return fetchFile(ctx, modelURL+file, filepath.Join(dir, file), progress)
 }
 
@@ -208,6 +211,9 @@ func fetchFile(ctx context.Context, url, dst string, progress func(int)) error {
 }
 
 func (a *App) have(model string) bool {
+	if model == japaneseModel {
+		return haveJapanese(a.models)
+	}
 	_, err := os.Stat(filepath.Join(a.models, model))
 	return err == nil
 }

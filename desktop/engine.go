@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -260,7 +261,7 @@ func (a *App) run(ctx context.Context, w *Whisper, p piece, lang string, transla
 	return s, cues, took, nil
 }
 
-var rank = map[string]int{fastModel: 0, smallModel: 1, goodModel: 2, bestModel: 3}
+var rank = map[string]int{fastModel: 0, smallModel: 1, goodModel: 2, bestModel: 3, japaneseModel: 4}
 
 // engineLoop runs for the life of the app.
 func (a *App) engineLoop() {
@@ -276,7 +277,7 @@ func (a *App) engineLoop() {
 		a.mu.Unlock()
 	}
 	var loaded string
-	failures, slow := 0, 0
+	failures, slow, video := 0, 0, 0
 	var quickTried time.Time
 	stop := func() {
 		if w != nil {
@@ -305,6 +306,13 @@ func (a *App) engineLoop() {
 			cancel()
 			continue
 		}
+		a.mu.Lock()
+		if video != a.media {
+			if video = a.media; w != nil {
+				w.forJa, w.forOther = 0, 0
+			}
+		}
+		a.mu.Unlock()
 		if w != nil {
 			select {
 			case <-w.dead:
@@ -324,8 +332,14 @@ func (a *App) engineLoop() {
 		if !a.have(model) { // still on its way, see fetchLoop: use what is here until then
 			if model = loaded; w == nil {
 				model = ""
+				most := a.modelFor(network)
+				if most == japaneseModel {
+					a.mu.Lock()
+					most = a.cfg.Auto
+					a.mu.Unlock()
+				}
 				for _, m := range []string{bestModel, goodModel, smallModel, fastModel} {
-					if model == "" && a.have(m) && rank[m] <= max(rank[a.modelFor(network)], rank[smallModel]) {
+					if model == "" && a.have(m) && rank[m] <= max(rank[most], rank[smallModel]) {
 						model = m
 					}
 				}
@@ -387,7 +401,7 @@ func (a *App) engineLoop() {
 			}
 		}
 		_, have := os.Stat(filepath.Join(a.models, smallModel))
-		if want := rank[loaded] > rank[smallModel] && have == nil && a.pc.ram >= 7; want && quick == nil && cfg.Engines[smallModel] != "" && time.Since(quickTried) > time.Minute {
+		if want := rank[loaded] > rank[smallModel] && loaded != japaneseModel && have == nil && a.pc.ram >= 7; want && quick == nil && cfg.Engines[smallModel] != "" && time.Since(quickTried) > time.Minute {
 			quickTried = time.Now()
 			if q, err := a.startBest(ctx, smallModel); err == nil {
 				quick = q
@@ -433,6 +447,12 @@ func (a *App) engineLoop() {
 		a.current = piece{}
 		if a.session != session || cancelled {
 			a.mu.Unlock()
+			continue
+		}
+		if errors.Is(err, errForeign) { // Whisper takes over for this video
+			a.foreign = true
+			a.mu.Unlock()
+			fmt.Fprintln(a.log, "not Japanese")
 			continue
 		}
 		if err != nil {

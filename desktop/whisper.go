@@ -23,6 +23,7 @@ import (
 type Model struct{ File, Label string }
 
 var models = []Model{
+	{japaneseModel, "Japanese - 305 MB, new: quick and good, understands only Japanese"},
 	{"ggml-base-q8_0.bin", "Fast - 78 MB, rough translations"},
 	{"ggml-small-q8_0.bin", "Balanced - 252 MB"},
 	{"ggml-medium-q5_0.bin", "Good - 514 MB, much better for Japanese"},
@@ -55,6 +56,10 @@ type Whisper struct {
 	cmd  *exec.Cmd
 	base string
 	dead chan struct{}
+	// only for the Japanese engine:
+	in              io.WriteCloser
+	out             chan string
+	forJa, forOther float64 // what speaks for Japanese in this video, and for another language
 }
 
 func startWhisper(ctx context.Context, exe, dir, model string, threads int, log io.Writer) (*Whisper, error) {
@@ -134,6 +139,15 @@ func (a *App) startBest(ctx context.Context, model string) (*Whisper, error) {
 	a.modelHere = true
 	known, noGPU, threads := a.cfg.Engines[model], a.cfg.NoGPU, a.threads()
 	a.mu.Unlock()
+	if model == japaneseModel {
+		w, err := startJapanese(ctx, a.japaneseExe(), a.models, threads, a.log)
+		if err == nil {
+			a.mu.Lock()
+			a.cfg.Speed[model] = 1
+			a.mu.Unlock()
+		}
+		return w, err
+	}
 	var list []string
 	for _, e := range a.whisperExes {
 		if _, err := os.Stat(e); err == nil && (strings.Contains(e, "gpu") && a.pc.modern && !noGPU || !strings.Contains(e, "gpu") && a.usable(e)) {
@@ -223,7 +237,10 @@ func (a *App) startBest(ctx context.Context, model string) (*Whisper, error) {
 func (a *App) modelFor(network bool) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.cfg.Model != "auto" {
+	if a.cfg.Model == japaneseModel && !a.foreign && (a.cfg.Lang == "auto" || a.cfg.Lang == "ja") && a.japaneseExe() != "" {
+		return japaneseModel
+	}
+	if a.cfg.Model != "auto" && a.cfg.Model != japaneseModel {
 		return a.cfg.Model
 	}
 	model := a.cfg.Auto
@@ -324,6 +341,9 @@ func (w *Whisper) stop() { w.cmd.Process.Kill(); <-w.dead }
 // transcribe turns sound into subtitles. The detector finds the speech first, which keeps the engine from
 // repeating itself. Without it the engine hears everything, also singing and talking over loud music.
 func (w *Whisper) transcribe(ctx context.Context, wav []byte, lang string, translate, detector bool) ([]Cue, error) {
+	if w.in != nil {
+		return w.japanese(ctx, wav, lang, translate, !detector)
+	}
 	var body bytes.Buffer
 	f := multipart.NewWriter(&body)
 	p, _ := f.CreateFormFile("file", "a.wav")
