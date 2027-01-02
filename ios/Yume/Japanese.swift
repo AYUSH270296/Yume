@@ -146,7 +146,8 @@ final class Translator {
             if n > 0 { bytes += piece.prefix(Int(n)).map { UInt8(bitPattern: $0) } }
             if llama_decode(context, llama_batch_get_one(&t, 1)) != 0 { break }
         }
-        let out = String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        var out = String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        out = out.prefix(1).uppercased() + out.dropFirst()
         if known.count > 300 { known = [:] }
         known[text] = out
         return out
@@ -212,8 +213,8 @@ final class Japanese: Listener, @unchecked Sendable {
                 l.text += t; l.end = w.end; out[out.count - 1] = l
             } else { out.append(Line(text: t, start: w.start, end: w.end)) }
         }
-        // From music without a voice it writes "yes" or "mm", and nothing else.
-        if music { out.removeAll { ["はい", "うん", "ん", "はいはい", "うんうん", "ああ", "あ"].contains($0.text.filter { !"。、！？!?….".contains($0) }) } }
+        // From music without a voice it writes "yes" or "mm", and nothing else. Someone who says it needs more than a moment.
+        out.removeAll { (music || $0.end - $0.start < 0.15) && ["はい", "うん", "ん", "はいはい", "うんうん", "ああ", "あ"].contains($0.text.filter { !"。、！？!?….".contains($0) }) }
         return out
     }
 
