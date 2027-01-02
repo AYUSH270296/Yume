@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds Yume-Setup.exe on Linux (Ubuntu 24.04), including the three speech engines.
-# Needs: go, cmake, glslc, nsis, python3 with ziglang, git, curl, unzip
+# Builds Yume-Setup.exe on Linux (Ubuntu 24.04), including the speech engines.
+# Needs: go, rust (rustup), cmake, glslc, nsis, python3 with ziglang, git, curl, unzip
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); source "$ROOT/scripts/versions.sh"
 W=${WORK:-$ROOT/work}; OUT=${OUT:-$ROOT/dist}; mkdir -p "$W/zig" "$OUT"; cd "$W"
@@ -33,6 +33,8 @@ engine whisper-server $MODERN
 engine whisper-basic -DGGML_SSE42=ON -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF
 engine whisper-gpu $MODERN -DGGML_VULKAN=ON -DVulkan_INCLUDE_DIR="$W/Vulkan-Headers/include" -DVulkan_LIBRARY="$W/libvulkan-1.a" \
   -DVulkan_GLSLC_EXECUTABLE="$(command -v glslc)" -DSPIRV-Headers_DIR="$W/spirv/share/cmake/SPIRV-Headers" -DGGML_VULKAN_SHADERS_GEN_TOOLCHAIN="$W/host.cmake"
+
+WORK="$W" "$ROOT/scripts/japanese-pc.sh" windows "$W/app/Yume/engine/japanese.exe"
 
 [ -f "$MPV_WIN" ] || curl -fsSLO "https://github.com/mpv-player/mpv/releases/download/$MPV/$MPV_WIN"
 unzip -qo "$MPV_WIN" mpv.exe -d app/Yume/engine
