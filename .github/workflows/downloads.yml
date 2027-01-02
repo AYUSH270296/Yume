@@ -1,0 +1,18 @@
+name: "Publish the downloads"
+# Files of a run can only be downloaded by people signed in to GitHub. This puts the Intel Mac app in the branch mac-build
+# and the Windows installer in the branch windows-build.
+on:
+  workflow_dispatch:
+    inputs: { run: { description: "The run that built them", required: true } }
+permissions: { contents: write, actions: read }
+jobs:
+  place:
+    runs-on: ubuntu-24.04
+    strategy: { matrix: { include: [{ name: Yume-Mac-x86_64, branch: mac-build }, { name: Yume-Windows, branch: windows-build }] } }
+    env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", NAME: "${{ matrix.name }}", BRANCH: "${{ matrix.branch }}" }
+    steps:
+      - run: |
+          mkdir out && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "$NAME" -D out && cd out && ls -la
+          git init -q -b "$BRANCH" && printf '%s, from run %s. This branch holds only this file and is replaced every time.\n' "$NAME" "$RUN" > README.md
+          git add -A && git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "$NAME"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "$BRANCH"

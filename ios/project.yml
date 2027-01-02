@@ -11,7 +11,10 @@ targets:
   Yume:
     type: application
     platform: iOS
-    sources: [Yume]
+    sources:
+      - Yume
+      # The pictures, sounds and words that the computer version uses, too
+      - { path: ../desktop/assets, name: Shared, buildPhase: resources, includes: [bubbles.png, cameo.png, cast.png, check.wav, curtain.png, notes.png, room.jpg, scene.jpg, stage.png, words.txt] }
     dependencies:
       - { package: WhisperKit, product: WhisperKit }
       - { package: MPVKit, product: MPVKit }

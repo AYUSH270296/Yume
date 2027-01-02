@@ -1,6 +1,6 @@
-name: Build Yume
+name: "Build for Windows and Mac"
 on:
-  push: { branches: [main], paths-ignore: ['**.md', 'accuracy/**', 'docs/**', '.github/workflows/accuracy.yml'] }
+  push: { branches: [main], paths-ignore: ['**.md', 'accuracy/**', 'docs/**', '.github/workflows/test-accuracy.yml'] }
   pull_request:
   workflow_dispatch:
 permissions: { contents: read }
@@ -16,7 +16,7 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq glslc nsis cmake unzip luajit
           source scripts/versions.sh && pip install --break-system-packages "ziglang==$ZIG" pillow
-      - run: scripts/check-lua.sh
+      - run: tests/check-lua.sh
       - run: (cd desktop && go vet . && GOOS=windows go vet . && go test .)
       - run: scripts/build-windows.sh
       - uses: actions/upload-artifact@v4
@@ -48,7 +48,7 @@ jobs:
           brew install --quiet xcodegen
           python3 -m venv venv && venv/bin/pip install -q imageio-ffmpeg && mkdir -p bin
           ln -sf "$(venv/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg && echo "$PWD/bin" >> "$GITHUB_PATH"
-      - run: PART=files scripts/check-ios.sh # television has its own check, tv.yml
+      - run: PART=files tests/check-ios.sh # television has its own check, test-iphone-tv.yml
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iPhone-check, path: dist/check }

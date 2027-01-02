@@ -1,4 +1,4 @@
-name: Build the iPhone app
+name: "Build for iPhone"
 on:
   push: { branches: [main], paths: ["ios/**", "scripts/build-ios.sh", "scripts/japanese.sh", ".github/workflows/iphone.yml"] }
   workflow_dispatch:

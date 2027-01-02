@@ -1,0 +1,26 @@
+name: "Test: singing"
+on:
+  workflow_dispatch:
+    inputs: { models: { description: "One list of models per machine, as JSON", default: '["tinyasr@0,0@0.3,0.2,0.4,10,1", "tinyasr@0,0", "ggml-small-q8_0.bin", "ggml-large-v3-turbo-q5_0.bin", "ggml-large-v3-q5_0.bin", "ggml-medium-q5_0.bin"]' } }
+permissions: { contents: read }
+jobs:
+  singing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        models: ${{ fromJSON(inputs.models) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg cmake python3-numpy python3-soundfile unzip && pip install -q --break-system-packages pyopenjtalk-plus
+          for f in jsut-song_ver1 jsut-song_label; do curl -sfL --retry 3 -o $f.zip "https://ss-takashi.sakura.ne.jp/corpus/$f.zip" || curl -sfL --retry 3 -o $f.zip "https://ss-takashi.jp/corpus/$f.zip"; unzip -qo $f.zip -d songs; done
+          source scripts/versions.sh && mkdir -p work/tiny && git clone -q --depth 1 -b "$WHISPER" https://github.com/ggml-org/whisper.cpp work/whisper.cpp
+          cmake -S work/whisper.cpp -B work/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF >/dev/null && cmake --build work/whisper.cpp/build -j4 --target whisper-cli >/dev/null
+          git clone -q --filter=blob:none --sparse https://github.com/dkaraush/tinyasr.git work/tinyasr && cd work/tinyasr && git sparse-checkout set src include
+          git checkout -q "$TINYASR" && git apply ../../scripts/tinyasr.patch
+          cargo build -q --release --features c-api && cd ../..
+          for f in ja.tzf silero_vad.onnx; do curl -sfL "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/$f.gz" | gunzip > "work/tiny/$f"; done; mv work/tiny/silero_vad.onnx work/tiny/vad.onnx
+          gcc -O2 -Iwork/tinyasr/include accuracy/tinyasr.c work/tinyasr/target/release/libtinyasr.a -lpthread -ldl -lm -o work/tiny/hear
+      - run: python3 accuracy/singing.py songs ${{ matrix.models }}

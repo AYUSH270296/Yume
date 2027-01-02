@@ -1,0 +1,16 @@
+name: "Test: Japanese engine of the iPhone app"
+on:
+  push: { branches: [main], paths: ["ios/Yume/Japanese.swift", "scripts/japanese.sh", "tests/check-japanese.*", "scripts/tinyasr.patch", ".github/workflows/test-japanese-mac.yml"] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "japanese-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  japanese:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m venv venv && venv/bin/pip install -q imageio-ffmpeg && mkdir -p bin
+          ln -sf "$(venv/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg && echo "$PWD/bin" >> "$GITHUB_PATH"
+      - run: tests/check-japanese.sh

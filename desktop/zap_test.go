@@ -22,13 +22,6 @@ func TestSiblings(t *testing.T) {
 }
 
 // The iPhone app has its own copy of the word list.
-func TestWords(t *testing.T) {
-	b, err := os.ReadFile("../ios/Yume/words.txt")
-	if err != nil || string(b) != string(wordList) {
-		t.Fatal("ios/Yume/words.txt is not the same as desktop/assets/words.txt", err)
-	}
-}
-
 func TestVisit(t *testing.T) {
 	var past, future []stop
 	var here stop

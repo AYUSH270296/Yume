@@ -1,0 +1,19 @@
+name: "Test: television on the iPhone"
+on:
+  push: { branches: [main], paths: ["ios/**", "tests/check-ios.sh", "tests/channels.*", "scripts/japanese.sh", ".github/workflows/test-iphone-tv.yml"] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "tv-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  tv:
+    name: Television in the simulator
+    runs-on: macos-15-intel # a Mac with an Apple chip often takes an hour to get
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - run: X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"; xcodebuild -version
+      - run: | # Homebrew would build ffmpeg from scratch on an Intel Mac, which takes an hour
+          brew install --quiet xcodegen
+          python3 -m venv venv && venv/bin/pip install -q imageio-ffmpeg && mkdir -p bin
+          ln -sf "$(venv/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg && echo "$PWD/bin" >> "$GITHUB_PATH"
+      - run: PART=tv tests/check-ios.sh
