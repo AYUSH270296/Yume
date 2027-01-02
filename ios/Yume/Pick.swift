@@ -103,9 +103,7 @@ struct OpenView: View {
     }
 
     private func look() {
-        let kinds: Set = ["mkv", "mp4", "m4v", "mov", "avi", "ts", "m2ts", "mts", "webm", "flv", "wmv", "mpg", "mpeg", "vob", "ogm", "rmvb", "3gp", "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "m3u", "m3u8"]
-        mine = ((try? FileManager.default.contentsOfDirectory(at: .documentsDirectory, includingPropertiesForKeys: nil)) ?? [])
-            .filter { kinds.contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        mine = Shelf.files(Shelf.videoKinds.union(["m3u", "m3u8"]))
     }
 
     private func open(_ u: URL) {

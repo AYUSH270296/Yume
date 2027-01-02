@@ -24,10 +24,42 @@ final class Home: ObservableObject {
     @Published var channels = Playlist.load()
     @Published var showChannels = false
 
-    func play(_ item: Item) {
+    @Published private(set) var zap = Zap()
+    /// The name of what comes next, until it is open.
+    @Published private(set) var coming: String?
+    private var zapping: Task<Void, Never>?, last: Zap? // as it was, in case the next one does not open
+
+    /// Plays a channel. The group is what the side buttons switch through.
+    func play(_ c: Channel, in group: [Channel]? = nil) {
+        if let group { zap.channels = group }
+        play(c.item, from: .channel(c))
+    }
+    /// Goes to the next (1) or previous (-1) channel or video.
+    func step(_ d: Int) {
+        guard let s = d < 0 ? zap.before : zap.after else { return }
+        if case .file(let u) = s.source, !FileManager.default.fileExists(atPath: u.path) { problem = "This file is no longer there."; return }
+        if last == nil { last = zap }
+        zap.play(s); coming = s.title // the name changes at once, so one can press again right away
+        zapping?.cancel()
+        zapping = Task {
+            try? await Task.sleep(for: .seconds(0.5)) // zapping through ten channels should not open ten connections
+            guard !Task.isCancelled else { return }
+            Log.write("step \(d)")
+            switch s.source {
+            case .channel(let c): play(c)
+            case .file(let u): open(file: u)
+            case .link(let l): open(link: l)
+            }
+        }
+    }
+
+    func play(_ item: Item, from source: Source? = nil) {
+        if let source { zap.play(Stop(source: source, title: item.title)) }
+        last = nil; coming = nil
+        if playing { subs.stop() }
         player.replacing = { [weak self] i in self?.subs.stop(); self?.player.open(i); self?.subs.start(i) }
         player.open(item); subs.start(item); playing = player.item != nil; if !playing { problem = player.problem } }
-    func close() { subs.stop(); player.close(); playing = false; Inbox.empty() }
+    func close() { zapping?.cancel(); coming = nil; last = nil; subs.stop(); player.close(); playing = false; Inbox.empty() }
     /// Starts the same thing again, for example with another player.
     func again() { if let i = player.item { subs.stop(); player.open(i); subs.start(i) } }
 
@@ -37,7 +69,7 @@ final class Home: ObservableObject {
         if ["m3u", "m3u8"].contains(u.pathExtension.lowercased()), let t = try? String(contentsOf: u, encoding: .utf8), Playlist.isList(t) { return use(Playlist.parse(t)) }
         guard FileManager.default.isReadableFile(atPath: u.path) else { problem = "iOS does not let Yume read this file. Copy it into Files → On My iPhone → Yume and open it from there."; Log.write("not readable"); return }
         let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        play(Item(title: u.deletingPathExtension().lastPathComponent, url: u.path, key: "file:\(u.lastPathComponent):\(size)", scoped: allowed ? u : nil))
+        play(Item(title: u.deletingPathExtension().lastPathComponent, url: u.path, key: "file:\(u.lastPathComponent):\(size)", scoped: allowed ? u : nil), from: .file(u))
     }
 
     func open(link raw: String) {
@@ -47,11 +79,13 @@ final class Home: ObservableObject {
         Task {
             defer { busy = nil }
             do {
-                if let id = YouTubeLink.id(link) { play(try await YouTubeLink.resolve(id)) }
+                if let id = YouTubeLink.id(link) { play(try await YouTubeLink.resolve(id), from: .link(link)) }
                 else if let list = try await Playlist.fetch(link) { use(list) }
-                else { play(Item(title: URL(string: link)?.lastPathComponent ?? link, url: link, key: "stream:" + link)) }
+                else { play(Item(title: URL(string: link)?.lastPathComponent ?? link, url: link, key: "stream:" + link), from: .link(link)) }
             } catch {
                 Log.write("open: \(error)")
+                if let last { zap = last }
+                last = nil; coming = nil
                 problem = YouTubeLink.id(link) != nil ? "YouTube did not let Yume open this video. YouTube changes often, so a newer version of Yume may be needed.\n\n\(error.localizedDescription)" : error.localizedDescription
             }
         }
@@ -104,6 +138,9 @@ struct RootView: View {
         }
         if let i = a.firstIndex(of: "-link"), a.count > i + 1 { return home.open(link: a[i + 1]) }
         guard let i = a.firstIndex(of: "-demo"), a.count > i + 1 else { return }
+        if a.contains("-steps") { // goes to the next video and back, as with the side buttons
+            Task { for d in [1, 1, -1] { try? await Task.sleep(for: .seconds(12)); home.step(d); Log.write("now \(home.zap.now?.title ?? "-"), before \(home.zap.before?.title ?? "-"), after \(home.zap.after?.title ?? "-")") } }
+        }
         home.open(file: URL.documentsDirectory.appending(path: a[i + 1]))
     }
 }
@@ -243,7 +280,7 @@ struct ChannelsView: View {
             List {
                 ForEach(groups, id: \.0) { name, list in
                     NavigationLink("\(name) (\(list.count))") {
-                        List(Array(list.enumerated()), id: \.offset) { _, c in Button(c.name) { dismiss(); home.play(c.item) }.foregroundStyle(.white) }.navigationTitle(name)
+                        List(Array(list.enumerated()), id: \.offset) { _, c in Button(c.name) { dismiss(); home.play(c, in: list) }.foregroundStyle(.white) }.navigationTitle(name)
                     }
                 }
             }

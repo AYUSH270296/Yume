@@ -125,18 +125,25 @@ struct PlayerView: View {
         VStack(spacing: 0) {
             HStack(spacing: 18) {
                 button("xmark", "Close") { if period && !player.ended && player.problem == nil { player.covered = true; scene = .leave } else { home.close() } }
-                Text(player.item?.title ?? "").font(.system(.headline, design: .serif)).lineLimit(1)
+                Text(home.coming ?? player.item?.title ?? "").font(.system(.headline, design: .serif)).lineLimit(1)
                 Spacer()
                 button(player.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", "Fill the screen") { player.fill.toggle(); show(true) }
                 button("captions.bubble", "Subtitles and sound") { menu = true }
             }
             Spacer()
-            if let p = player.problem { Text(p).padding().background(Look.panel, in: .rect(cornerRadius: 14)) } else {
-                HStack(spacing: 44) {
+            HStack(spacing: 8) {
+            side(home.zap.before, "chevron.left", "Previous", -1)
+            Spacer(minLength: 0)
+            if let b = home.busy { ProgressView(b).padding().background(Look.panel, in: .rect(cornerRadius: 14)) }
+            else if let p = player.problem { Text(p).padding().background(Look.panel, in: .rect(cornerRadius: 14)) } else {
+                HStack(spacing: g.size.width > g.size.height ? 44 : 14) {
                     button("gobackward.10", "Back 10 seconds", 26) { player.skip(-10); show(true) }
                     button(player.wantsToPlay ? "pause.fill" : "play.fill", player.wantsToPlay ? "Pause" : "Play", 38) { player.toggle(); show(true) }
                     button("goforward.10", "Forward 10 seconds", 26) { player.skip(10); show(true) }
                 }
+            }
+            Spacer(minLength: 0)
+            side(home.zap.after, "chevron.right", "Next", 1)
             }
             Spacer()
             if player.duration > 0 { timeline }
@@ -144,6 +151,19 @@ struct PlayerView: View {
         .padding(.horizontal, max(20, g.safeAreaInsets.leading + 8)).padding(.top, max(14, g.safeAreaInsets.top + 6)).padding(.bottom, max(14, g.safeAreaInsets.bottom + 4))
         .background { LinearGradient(colors: [.black.opacity(0.55), .clear, .clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false) }
         .transition(.opacity)
+    }
+
+    /// To the previous or next channel or video, with its name below.
+    @ViewBuilder private func side(_ s: Stop?, _ icon: String, _ name: String, _ d: Int) -> some View {
+        if let s {
+            Button { home.step(d); show(true) } label: {
+                VStack(spacing: 6) {
+                    Image(systemName: icon).font(.system(size: 20, weight: .bold)).frame(width: 46, height: 46).background(Look.night.opacity(0.65), in: .circle).overlay(Circle().stroke(Look.gold.opacity(0.5)))
+                    Text(s.title).font(.caption2).lineLimit(2).multilineTextAlignment(.center).shadow(color: .black, radius: 2)
+                }.frame(width: 72).contentShape(.rect)
+            }
+            .foregroundStyle(.white).accessibilityLabel("\(name): \(s.title)")
+        } else { Color.clear.frame(width: 72, height: 46).allowsHitTesting(false).accessibilityHidden(true) }
     }
 
     private var timeline: some View {

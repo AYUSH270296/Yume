@@ -632,6 +632,66 @@ mp.register_script_message("ask-link", function(default)
     })
 end)
 
+---------- to the next channel or video ----------
+-- Round buttons at both sides of the picture, which come and go with the controls.
+local sides = { { id = "prev", d = -1, name = "" }, { id = "next", d = 1, name = "" } }
+local side_art = mp.create_osd_overlay("ass-events")
+local side_on, side_drawn = false, ""
+local function update_sides()
+    local w, h = mp.get_osd_size()
+    local usable = side_on and not screen() and not menu_open and (w or 0) > 0 and h > 200
+    local mx, my = mp.get_mouse_pos()
+    local r, out = usable and math.max(h * 0.045, 20) or 0, {}
+    for _, s in ipairs(sides) do
+        local x, y = s.d < 0 and r * 1.7 or (w or 0) - r * 1.7, (h or 0) / 2
+        local on = usable and s.name ~= ""
+        s.over = on and (mx - x) ^ 2 + (my - y) ^ 2 < (r * 1.25) ^ 2
+        if on then
+            mp.set_mouse_area(x - r * 1.2, y - r * 1.2, x + r * 1.2, y + r * 1.2, "yume-" .. s.id)
+            mp.enable_key_bindings("yume-" .. s.id)
+            local k, a, t = r * 0.5523, s.over and "&H10&" or "&H60&", r * 0.38
+            out[#out + 1] = ("{\\an7\\pos(%d,%d)\\bord%.1f\\shad0\\1c%s\\3c&HB8E2FF&\\1a%s\\3a&H60&\\p1}m %d 0 b %d %d %d %d 0 %d b %d %d %d %d %d 0 b %d %d %d %d 0 %d b %d %d %d %d %d 0"):format(
+                x, y, math.max(r * 0.035, 1), s.over and "&H3F32C8&" or "&H22101A&", a,
+                -r, -r, -k, -k, -r, -r, k, -r, r, -k, r, r, k, k, r, r, -k, r, -r, k, -r)
+            -- an arrow, as two strokes
+            out[#out + 1] = ("{\\an7\\pos(%d,%d)\\bord0\\shad0\\1c&HE6F4FF&\\p1}m %d 0 l %d %d %d %d %d 0 %d %d %d %d"):format(x + s.d * r * 0.06, y,
+                s.d * t * 0.8, -s.d * t * 0.25, -t * 1.05, -s.d * t * 0.62, -t * 0.7, s.d * t * 0.1, -s.d * t * 0.62, t * 0.7, -s.d * t * 0.25, t * 1.05)
+            if s.over then
+                out[#out + 1] = ("{\\an%d\\pos(%d,%d)\\q2\\fs%d\\bord%.1f\\shad0\\1c&HE6F4FF&\\3c&H180A12&}%s"):format(s.d < 0 and 4 or 6, x - s.d * r * 1.5, y,
+                    r * 0.72, r * 0.07, s.name:gsub("[\\{}]", "/"):gsub("\n", " "))
+            end
+        else
+            mp.disable_key_bindings("yume-" .. s.id)
+        end
+    end
+    local data = table.concat(out, "\n")
+    if data == side_drawn then return end
+    side_drawn, side_art.data, side_art.z = data, data, 5
+    side_art.res_x, side_art.res_y = w or 0, h or 0
+    if data == "" then side_art:remove() else side_art:update() end
+end
+local side_timer
+side_timer = mp.add_timeout(1.4, function()
+    if sides[1].over or sides[2].over then side_timer:resume() return end
+    side_on = false
+    update_sides()
+end, true)
+for _, s in ipairs(sides) do
+    local press = function() send(s.id) end
+    mp.set_key_bindings({ { "mbtn_left", press }, { "mbtn_left_dbl", "ignore" } }, "yume-" .. s.id, "force")
+end
+mp.observe_property("mouse-pos", "native", function(_, p)
+    if not p or not p.hover then
+        if side_on then side_on = false; update_sides() end
+        return
+    end
+    side_on = true
+    side_timer:kill(); side_timer:resume()
+    update_sides()
+end)
+mp.register_script_message("sides", function(prev, next_name) sides[1].name, sides[2].name = prev or "", next_name or ""; update_sides() end)
+mp.observe_property("osd-dimensions", "native", update_sides)
+
 ---------- messages ----------
 local note = mp.create_osd_overlay("ass-events")
 local note_text, toast_text, toast_timer = "", "", nil

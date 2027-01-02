@@ -160,6 +160,7 @@ func (a *App) openYouTube(link string, renew bool) {
 	a.mu.Lock()
 	a.ytTry = link
 	a.mu.Unlock()
+	a.noChannel()
 	a.mpv.call("script-message-to", "yume", "group", "")
 	a.mpv.call("loadfile", link)
 	a.mpv.set("pause", false)

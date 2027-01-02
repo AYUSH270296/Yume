@@ -169,6 +169,9 @@ type App struct {
 	memory       string  // where the subtitles of this video are remembered
 	channels     []Channel
 	channel      int
+	zap          []int // the channels the buttons switch through, those of the chosen group
+	past, future []stop
+	here         stop
 }
 
 var languages = [][2]string{{"auto", "Detect automatically"}, {"ja", "Japanese"}, {"en", "English"}, {"hi", "Hindi"}, {"ko", "Korean"},
@@ -387,6 +390,12 @@ func (a *App) fileLoaded() {
 	}
 	a.checkTracks()
 	link := a.mpv.str("path")
+	seen := link
+	if !network {
+		seen = path
+	}
+	a.watched(seen, a.mpv.str("media-title"))
+	go a.showSides()
 	if yt := network && isYouTube(link) && a.mpv.num("duration") > 0; yt || !network {
 		if yt {
 			path = link
@@ -876,9 +885,16 @@ func (a *App) open(src string) {
 			return
 		}
 	}
+	a.noChannel()
 	a.mpv.call("script-message-to", "yume", "group", "")
 	a.mpv.call("loadfile", src)
 	a.mpv.set("pause", false)
+}
+
+func (a *App) noChannel() {
+	a.mu.Lock()
+	a.channel = -1
+	a.mu.Unlock()
 }
 
 func (a *App) loadPlaylist(src string, show bool) bool {
@@ -898,7 +914,7 @@ func (a *App) loadPlaylist(src string, show bool) bool {
 		return false
 	}
 	a.mu.Lock()
-	a.channels, a.channel = list, -1
+	a.channels, a.channel, a.zap = list, -1, nil
 	a.cfg.Playlist = src
 	a.save()
 	a.mu.Unlock()
@@ -959,7 +975,12 @@ func (a *App) channelMenu(group string) {
 			names, index = append(names, c.Name), append(index, i)
 		}
 	}
-	a.menu("channels", "Channel (type to search):", names, def, func(i int) { a.playChannel(list, index[i]) })
+	a.menu("channels", "Channel (type to search):", names, def, func(i int) {
+		a.mu.Lock()
+		a.zap = index
+		a.mu.Unlock()
+		a.playChannel(list, index[i])
+	})
 }
 
 func (a *App) playChannel(list []Channel, i int) {
@@ -981,21 +1002,7 @@ func (a *App) playChannel(list []Channel, i int) {
 	a.mpv.call("script-message-to", "yume", "group", c.Group)
 	a.mpv.call("loadfile", c.URL, "replace", -1, opts)
 	a.mpv.set("pause", false)
-}
-
-func (a *App) step(d int) {
-	a.mu.Lock()
-	list, i := a.channels, a.channel
-	a.mu.Unlock()
-	if len(list) == 0 || i < 0 {
-		if d > 0 {
-			a.mpv.call("playlist-next")
-		} else {
-			a.mpv.call("playlist-prev")
-		}
-		return
-	}
-	a.playChannel(list, (i+d+len(list))%len(list))
+	go a.showSides()
 }
 
 func (a *App) export() {

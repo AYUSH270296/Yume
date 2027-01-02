@@ -45,6 +45,9 @@ cp "$DOCS/wide.mp4" "$DOCS/wide"; cp "$DOCS/old.mp4" "$DOCS/old"; cp "$DOCS/wide
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape; sleep 5; shot startwide
 clip fast "scale=1280:720" fast.mp4; cp "$W/fast.mp4" "$DOCS/fast"
 play wide; play old -landscape; play fast
+# The buttons at the sides: to the next file of the folder and back.
+xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo bars.mp4 -steps; sleep 9; shot steps; sleep 50; grep -E "^.*(step|now) " "$DOCS/log.txt" | head -12
+[ "$(grep -c "step -*1" "$DOCS/log.txt")" = 3 ] && alive || { echo "The side buttons do not work."; BAD=1; }
 echo "fast talk: $(grep -c '^[^ ]*   [^r]' "$OUT/fast.txt") lines of about 20 sentences"
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Samurai night"; sleep 3; shot theatre
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Late nsfw show"; for i in 1 2 3 4; do sleep 1.5; shot "cheeky$i"; done

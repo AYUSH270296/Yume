@@ -10,6 +10,8 @@ Intel Mac, macOS 15 or newer: open the .dmg, drag Yume to Applications, then run
 USE
 Drop a video on the window, or press O. Paste a YouTube link, IPTV playlist (M3U) or stream link with U.
 Right-click or M opens the menu. C: channels, Page Up/Down: change channel.
+The round arrows at the sides go to the next channel of the group, the next video of the folder,
+or back to what you watched before.
 Space: pause, F: fullscreen, arrows: seek, 9/0: volume, S: screenshot, Q: quit.
 
 YOUTUBE

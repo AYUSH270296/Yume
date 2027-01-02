@@ -23,6 +23,7 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [x] English translation or the original language, `.srt` export, remembered subtitles
 - [x] Quick subtitles after a jump, then a better model takes over
 - [x] Automatic choice of model by speed and memory; Light, Balanced and Maximum modes
+- [x] Arrows at the sides: next channel of the group, next video of the folder, back to what was watched before
 - [x] Kotatsu room with CRT, rakugo theatre, soft glow, removal of black bars inside a video
 
 **Built, but not yet tried on real hardware**
