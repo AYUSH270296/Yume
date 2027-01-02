@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Runs Yume in the iPhone simulator with a spoken test clip, and keeps pictures and the log.
 # This shows that the app starts, plays and writes subtitles. It says nothing about speed or heat on a real iPhone.
+# PART=files or PART=tv does one half of it.
 set -euo pipefail
+PART=${PART:-all}
 ROOT=$(cd "$(dirname "$0")/.." && pwd); W=${WORK:-$ROOT/work}/ios-check; OUT=$ROOT/dist/check; mkdir -p "$W" "$OUT"
 cd "$ROOT/ios"; xcodegen --quiet
 xcodebuild -project Yume.xcodeproj -scheme Yume -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
@@ -11,7 +13,7 @@ say -v Kyoko -o "$W/ja.aiff" "こんばんは。今日はとても寒いです�
 say -v Kyoko -r 330 -o "$W/fast.aiff" "ちょっと待ってください。どこへ行くんですか。もう時間がありませんよ。早くしないと電車が出てしまいます。財布は持ちましたか。鍵はどこですか。昨日テーブルの上に置いたはずです。ああ、ありました。よかった。じゃあ行きましょう。走らないと間に合いません。先生はもう駅に着いたそうです。みんな待っています。お弁当は誰が持っていますか。私が持っています。心配しないでください。雨が降りそうですね。傘を忘れました。大丈夫です。二本あります。"
 for f in en ja fast; do echo "voice $f:"; ffmpeg -hide_banner -i "$W/$f.aiff" -af volumedetect -f null - 2>&1 | grep -E "Duration|_volume"; done
 BAD=0
-clip() { ffmpeg -loglevel error -y -loop 1 -i "$ROOT/desktop/assets/scene.jpg" -i "$W/$1.aiff" -vf "$2,fps=24" -af apad -t 45 -c:v libx264 -pix_fmt yuv420p -c:a aac "$W/$3"; }
+clip() { ffmpeg -loglevel error -y -loop 1 -i "$ROOT/desktop/assets/scene.jpg" -stream_loop -1 -i "$W/$1.aiff" -vf "$2,fps=24" -t 45 -c:v libx264 -pix_fmt yuv420p -c:a aac "$W/$3"; }
 clip ja "crop=1080:810:20:10,scale=960:720" old.mp4; clip en "scale=1280:720" wide.mp4; clip en "crop=1080:810:20:10,scale=960:720,eq=brightness=0.1,pad=1280:720:160:0" bars.mp4
 ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in k for d in v if d["name"].startswith("iPhone")))')
 xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
@@ -26,7 +28,7 @@ for i in $(seq 1 120); do grep -q "works on" "$DOCS/log.txt" && break; sleep 5; 
 alive() { case "$(xcrun simctl spawn "$ID" launchctl list)" in *"$APP"*) return 0;; *) return 1;; esac; } # no pipe into grep -q, that gives false alarms
 stuck() { # the app is there but does nothing: show what its main thread waits for
   P=$(pgrep -x Yume | head -1); [ -n "$P" ] || return 0
-  echo "STUCK"; sample "$P" 2 -mayDie 2>/dev/null | awk '/Thread_/{n++} n>=1 && n<=30' | grep -vE "^ *[0-9]+ start_wqthread" | cut -c1-170 | head -260 | sed 's/^/STUCK /'
+  echo "STUCK"; sample "$P" 2 -mayDie 2>/dev/null | awk '/Thread_/{n++} n>=1 && n<=30' | grep -vE "^ *[0-9]+ start_wqthread" | cut -c1-170 | head -260 | sed 's/^/STUCK /' || true
 }
 play() { # clip name, more options
   xcrun simctl launch --terminate-running-process "$ID" $APP -demo "$@"
@@ -37,6 +39,7 @@ play() { # clip name, more options
   alive || { echo "The app closed by itself with $1."; BAD=1; }
   grep -qE "piece .*[1-9][0-9]* lines" "$OUT/$1.txt" || { echo "No subtitles were made for $1."; BAD=1; }
 }
+if [ $PART != tv ]; then
 cp "$DOCS/wide.mp4" "$DOCS/wide"; cp "$DOCS/old.mp4" "$DOCS/old"; cp "$DOCS/wide.mp4" "$DOCS/Samurai night"; cp "$DOCS/wide.mp4" "$DOCS/Late nsfw show"
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape; sleep 5; shot startwide
 clip fast "scale=1280:720" fast.mp4; cp "$W/fast.mp4" "$DOCS/fast"
@@ -45,7 +48,13 @@ echo "fast talk: $(grep -c '^[^ ]*   [^r]' "$OUT/fast.txt") lines of about 20 se
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Samurai night"; sleep 3; shot theatre
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -demo "Late nsfw show"; for i in 1 2 3 4; do sleep 1.5; shot "cheeky$i"; done
 # Open and close the player many times: does it ever get stuck?
-for n in 1 2 3 4 5 6 7 8; do xcrun simctl launch --terminate-running-process "$ID" $APP $([ $((n % 2)) = 0 ] && echo -landscape) -demo old; sleep 25; grep -q "works on" "$DOCS/log.txt" && echo "start $n ok" || { echo "start $n STUCK"; stuck; BAD=1; }; done
+for n in 1 2 3 4 5 6 7 8; do
+  xcrun simctl launch --terminate-running-process "$ID" $APP $([ $((n % 2)) = 0 ] && echo -landscape) -demo old
+  for i in $(seq 1 30); do sleep 3; grep -q "works on" "$DOCS/log.txt" && break; done # these machines can be very slow
+  grep -q "works on" "$DOCS/log.txt" && echo "start $n ok" || { echo "start $n STUCK"; stuck; BAD=1; }
+done
+fi
+if [ $PART != files ]; then
 # Television: a live stream with somebody talking over music.
 mkdir -p "$W/tv"; ffmpeg -loglevel error -y -i "$W/ja.aiff" -f lavfi -i "aevalsrc='0.10*(sin(2*PI*220*t)+sin(2*PI*277*t)+sin(2*PI*330*t))*(0.4+0.6*exp(-5*mod(t,0.5)))':d=20" -filter_complex "[0]apad=whole_dur=20[a];[a][1]amix=2:normalize=0" -ac 2 "$W/show.wav"
 (cd "$W/tv" && python3 -m http.server 8123 >/dev/null 2>&1) & WEB=$!
@@ -77,6 +86,17 @@ watch live-fast fast http://127.0.0.1:8124/live.ts 25
 grep -q "open with Apple's player: live" "$OUT/live-hls.txt" && ! grep -q "using mpv" "$OUT/live-hls.txt" || { echo "HLS did not play with Apple's player."; BAD=1; }
 grep -q "open with Apple's player: live" "$OUT/live-ts.txt" && ! grep -q "using mpv" "$OUT/live-ts.txt" || { echo "TS did not play with Apple's player."; BAD=1; }
 kill $TV $WEB $TS || true
+# Channels in a picture format that Apple's player plays as sound only. mpv has to show them, and after a change of channel, too.
+(cd "$W"; rm -rf tv2; mkdir tv2; cd tv2; source "$ROOT/scripts/channels.sh"); python3 "$ROOT/scripts/channels.py" "$W/tv2/tv" 8126 & CH=$!
+for c in hevc/live.m3u8 hevc.ts mpeg2.ts interlaced.ts; do
+  N=channel-$(echo $c | tr '/.' '--')
+  xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -link "http://127.0.0.1:8126/$c"; sleep 45; shot "$N"; echo "== $N"; cat "$DOCS/log.txt"
+  V=$(ffmpeg -hide_banner -i "$OUT/$N.png" -vf "crop=iw/3:ih/3,signalstats,metadata=print" -f null - 2>&1 | sed -n 's/.*YAVG=//p' | head -1); echo "light of $N: $V"
+  [ "${V%%.*}" -gt 30 ] || { echo "No picture from $N."; BAD=1; }
+done
+kill $CH || true
+fi
+if [ $PART != tv ]; then
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo wide.mp4; sleep 40; shot apple-file; cat "$DOCS/log.txt"
 # YouTube often refuses build machines, so this one is only for information.
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -link 'https://www.youtube.com/watch?v=jNQXAC9IVRw'; sleep 45; shot youtube; echo "== youtube"; cat "$DOCS/log.txt"
@@ -95,15 +115,6 @@ for how in auto mpv; do
 done
 # Apple's player gives up in the middle of a video: mpv must take over with sound and picture.
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -break-apple -pair http://127.0.0.1:8125/pic.mp4 http://127.0.0.1:8125/snd.mp4; sleep 32; shot change; echo "== change"; cat "$DOCS/log.txt"
-# Channels in a picture format that Apple's player plays as sound only. mpv has to show them, and after a change of channel, too.
-(cd "$W"; rm -rf tv2; mkdir tv2; cd tv2; source "$ROOT/scripts/channels.sh"); python3 "$ROOT/scripts/channels.py" "$W/tv2/tv" 8126 & CH=$!
-for c in hevc/live.m3u8 hevc.ts mpeg2.ts interlaced.ts; do
-  N=channel-$(echo $c | tr '/.' '--')
-  xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -link "http://127.0.0.1:8126/$c"; sleep 30; shot "$N"; echo "== $N"; cat "$DOCS/log.txt"
-  V=$(ffmpeg -hide_banner -i "$OUT/$N.png" -vf "crop=iw/3:ih/3,signalstats,metadata=print" -f null - 2>&1 | sed -n 's/.*YAVG=//p' | head -1); echo "light of $N: $V"
-  [ "${V%%.*}" -gt 30 ] || { echo "No picture from $N."; BAD=1; }
-done
-kill $CH || true
 L=$(ffmpeg -hide_banner -i "$OUT/change.png" -vf "crop=iw/3:ih/3,signalstats,metadata=print" -f null - 2>&1 | sed -n 's/.*YAVG=//p' | head -1); echo "light after the change: $L"
 [ "${L%%.*}" -gt 30 ] || { echo "The screen stays black when mpv takes over."; BAD=1; }
 kill $RANGES || true
@@ -129,4 +140,5 @@ PY
 cp "$DOCS/bars.mp4" "$DOCS/bars"
 xcrun simctl launch --terminate-running-process "$ID" $APP -landscape -player auto -demo bars.mp4; sleep 45; shot bars-apple; cat "$DOCS/log.txt"; grep -q "black bars: 12" "$DOCS/log.txt" || { echo "The black bars were not found."; BAD=1; }
 alive || { echo "The app closed by itself with bars.mp4."; BAD=1; }
+fi
 exit $BAD

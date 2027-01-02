@@ -1,0 +1,16 @@
+name: Television on the iPhone
+on:
+  push: { branches: [main], paths: ["ios/**", "scripts/check-ios.sh", "scripts/channels.*", ".github/workflows/tv.yml"] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "tv-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  tv:
+    name: Television in the simulator
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"; xcodebuild -version
+      - run: brew install --quiet xcodegen ffmpeg
+      - run: PART=tv scripts/check-ios.sh
