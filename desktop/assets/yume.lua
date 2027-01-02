@@ -176,7 +176,12 @@ local function place_subs()
     mp.set_property("sub-align-y", at_top and "top" or "bottom")
     mp.set_property("sub-margin-y", at_top and (room and "95" or "34") or "40")
 end
-mp.register_script_message("place", function(v) at_top = v == "yes"; place_subs() end)
+mp.register_script_message("place", function(v)
+    at_top = v == "yes"
+    place_subs()
+    -- mpv moves a line that is already there only when its position changes, too
+    mp.set_property_number("sub-pos", mp.get_property_number("sub-pos", 100) + (at_top and -1 or 1))
+end)
 place_subs()
 local usual = {}
 local function update_room()

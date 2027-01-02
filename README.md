@@ -40,6 +40,7 @@ Family visiting? Both the cheeky visitor and the little greetings can be switche
 ## Please read this before you install
 
 **Subtitles are good, not perfect.**
+- Some videos have subtitles in the picture itself, and the two can overlap. Press **T** to move Yume's to the top.
 - They are made by a speech model (Whisper). Expect mistakes, above all with names, slang, songs, shouting and people talking over each other. Music shows are the hardest of all. Now and then it writes something nobody said.
 - They will not match the work of a human translator. Do not rely on them for anything important.
 - Translation goes **into English only**.
@@ -61,7 +62,7 @@ Family visiting? Both the cheeky visitor and the little greetings can be switche
 | | State |
 |---|---|
 | **Windows 10/11** (64-bit) | Earlier versions were used on one laptop with Intel Iris Xe graphics. The newest version has only been checked in Wine. NVIDIA and AMD cards have not been tried. |
-| **Mac, Intel** (macOS 15 or newer) | First tried on one computer: it starts, plays and shows the television room. Subtitles run on the processor only, so expect them to be slower than on Windows. |
+| **Mac, Intel** (macOS 15 or newer) | Tried on one computer: live television plays smoothly in the television room, with subtitles for talk and songs. Subtitles run on the processor only, so expect them to be slower than on Windows. |
 | **Mac, Apple silicon** (macOS 15 or newer) | New build, not tried yet. |
 | **iPhone** (iOS 18 or newer) | Early version. Tried on one iPhone: it plays live television and writes correct English lines, but the first version paused too often. How warm the phone gets is not known yet. |
 
