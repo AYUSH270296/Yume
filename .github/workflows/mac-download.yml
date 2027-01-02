@@ -10,7 +10,7 @@ jobs:
     env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}" }
     steps:
       - run: |
-          mkdir out && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n Yume-Mac-x86_64 -D out && cd out && ls -la && mv *.dmg Yume-Mac-Intel.dmg
+          mkdir out && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n Yume-Mac-x86_64 -D out && cd out && ls -la
           git init -q -b mac-build && printf 'The app for Intel Macs, from run %s. This branch holds only this file and is replaced every time.\n' "$RUN" > README.md
           git add -A && git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Yume for Intel Macs"
           git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" mac-build
