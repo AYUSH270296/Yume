@@ -367,8 +367,12 @@ final class TS {
             }
         } else if id == video, starts, body + 14 < 188, p[body] == 0, p[body + 1] == 0, p[body + 2] == 1, p[body + 7] & 0x80 != 0 {
             let q = body + 9
-            let ticks = Double(UInt64(p[q] >> 1 & 7) << 30 | UInt64(p[q + 1]) << 22 | UInt64(p[q + 2] >> 1) << 15 | UInt64(p[q + 3]) << 7 | UInt64(p[q + 4] >> 1))
-            let t = ticks / 90000
+            var ticks = UInt64(p[q] >> 1 & 7)
+            ticks = ticks << 8 | UInt64(p[q + 1])
+            ticks = ticks << 7 | UInt64(p[q + 2] >> 1)
+            ticks = ticks << 8 | UInt64(p[q + 3])
+            ticks = ticks << 7 | UInt64(p[q + 4] >> 1)
+            let t = Double(ticks) / 90000
             if whole(p, body + 9 + Int(p[body + 8])) || (adaptation && p[4] > 0 && p[5] & 0x40 != 0) {
                 if let b = began {
                     let length = t - b
