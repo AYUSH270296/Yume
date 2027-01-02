@@ -26,7 +26,7 @@ struct PlayerView: View {
 
     var body: some View {
         GeometryReader { g in
-            let old = player.shape > 1 && player.shape < 1.5
+            let old = player.shape > 1 && player.shape < 1.52 // 1.5: copies of DVDs without a mark for their shape
             let inRoom = player.shape > 0 && !player.fill && (room == .always || room == .auto && old)
             let place = inRoom ? glassFrame(g.size) : CGRect(origin: .zero, size: g.size)
             ZStack(alignment: .topLeading) {

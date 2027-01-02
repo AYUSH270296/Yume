@@ -238,7 +238,8 @@ impl App {
         let (w, h) = self.size();
         let s = if self.shape.h > 0. { self.shape.w / self.shape.h } else { 0. };
         let pictures = ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"].contains(&self.codec.as_str());
-        let want = s > 1.15 && s < 1.5 && w / h > 1.45 && w / h < 2.1 && h >= 360. && !self.idle && (self.frame_mode == "auto" || self.frame_mode == "room") && !self.zoomed && !pictures && (self.strain == 0 || self.weak && self.frame_mode == "room");
+        let want = s > 1.15 && s < 1.52 && // 1.5: copies of DVDs without a mark for their shape
+             w / h > 1.45 && w / h < 2.1 && h >= 360. && !self.idle && (self.frame_mode == "auto" || self.frame_mode == "room") && !self.zoomed && !pictures && (self.strain == 0 || self.weak && self.frame_mode == "room");
         if want {
             let r = self.room_rect();
             let g = Self::GLASS;
