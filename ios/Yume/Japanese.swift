@@ -12,24 +12,6 @@ protocol Listener: AnyObject, Sendable {
     func stillWorks() async -> Bool
     func close() async
     func language(of x: [Float]) async -> (code: String, sure: Double)?
-    private func words(_ x: [Float], _ parts: [Range<Int>], _ hurry: Bool) throws -> [Word] {
-        var out: [Word] = [], error = [CChar](repeating: 0, count: 512)
-        for p in parts where !p.isEmpty {
-            guard let f = tinyasr_file_new(ear, "ja", hurry ? 1 : 0, &error, error.count) else { throw Failure(String(cString: error)) }
-            defer { tinyasr_file_free(f) }
-            var json: [String] = []
-            x.withUnsafeBufferPointer { b in _ = tinyasr_file_push(f, b.baseAddress! + p.lowerBound, p.count) }
-            while let w = tinyasr_file_next(f) { json.append(String(cString: w)) }
-            tinyasr_file_finish(f)
-            while let w = tinyasr_file_next(f) { json.append(String(cString: w)) }
-            let from = Double(p.lowerBound) / Double(rate), to = Double(p.upperBound) / Double(rate)
-            for w in json.flatMap({ (try? JSONDecoder().decode([Word].self, from: Data($0.utf8))) ?? [] }) {
-                out.append(Word(text: w.text, start: from + w.start, end: min(from + w.end, to)))
-            }
-        }
-        return out
-    }
-
     func transcribe(_ x: [Float], language: String, translate: Bool, hurry: Bool, music: Bool) async throws -> (cues: [Cue], complete: Bool)
 }
 
@@ -236,6 +218,24 @@ final class Japanese: Listener, @unchecked Sendable {
         return out
     }
 
+    private func words(_ x: [Float], _ parts: [Range<Int>], _ hurry: Bool) throws -> [Word] {
+        var out: [Word] = [], error = [CChar](repeating: 0, count: 512)
+        for p in parts where !p.isEmpty {
+            guard let f = tinyasr_file_new(ear, "ja", hurry ? 1 : 0, &error, error.count) else { throw Failure(String(cString: error)) }
+            defer { tinyasr_file_free(f) }
+            var json: [String] = []
+            x.withUnsafeBufferPointer { b in _ = tinyasr_file_push(f, b.baseAddress! + p.lowerBound, p.count) }
+            while let w = tinyasr_file_next(f) { json.append(String(cString: w)) }
+            tinyasr_file_finish(f)
+            while let w = tinyasr_file_next(f) { json.append(String(cString: w)) }
+            let from = Double(p.lowerBound) / Double(rate), to = Double(p.upperBound) / Double(rate)
+            for w in json.flatMap({ (try? JSONDecoder().decode([Word].self, from: Data($0.utf8))) ?? [] }) {
+                out.append(Word(text: w.text, start: from + w.start, end: min(from + w.end, to)))
+            }
+        }
+        return out
+    }
+
     func transcribe(_ x: [Float], language: String, translate: Bool, hurry: Bool, music: Bool) async throws -> (cues: [Cue], complete: Bool) {
         let began = Date()
         let (lines, heard) = try await run { me -> Result<([Line], Double), Failure> in
@@ -243,16 +243,21 @@ final class Japanese: Listener, @unchecked Sendable {
             // Songs are understood better in one go, and the voice detector does not know singing. So with music everything is
             // heard both ways. Clearly more words in pieces mean that sentences were skipped.
             var cuts = [UInt32](repeating: 0, count: 200)
-            let n = tinyasr_utterances(me.ear, x, x.count, 0.3, 0.2, 0.4, music ? 10 : 12, music ? 1 : 0, &cuts, 100)
-            let parts = (0..<n).map { Int(cuts[2 * $0]) ..< min(Int(cuts[2 * $0 + 1]), x.count) }
+            let most: Float = music ? 10 : 12, all: Int32 = music ? 1 : 0
+            let n = Int(tinyasr_utterances(me.ear, x, x.count, 0.3, 0.2, 0.4, most, all, &cuts, 100))
+            var parts: [Range<Int>] = []
+            for i in 0..<n {
+                let a = Int(cuts[2 * i]), b = min(Int(cuts[2 * i + 1]), x.count)
+                if b > a { parts.append(a..<b) }
+            }
             tinyasr_set_vad(me.ear, music ? 0 : 0.1, music ? 0 : 0.05)
-            let length = { (w: [Word]) in w.reduce(0) { $0 + $1.text.count } }
+            func length(_ w: [Word]) -> Double { Double(w.map(\.text.count).reduce(0, +)) }
             var words: [Word] = []
             do {
                 if music { words = try me.words(x, [0..<x.count], hurry) }
                 if !music || parts.count > 1 {
                     let other = try me.words(x, parts, hurry)
-                    if !music || Double(length(other)) > Double(length(words)) * 1.25 + 3 { words = other }
+                    if !music || length(other) > length(words) * 1.25 + 3 { words = other }
                 }
             } catch { return .failure(error as? Failure ?? Failure(error.localizedDescription)) }
             return .success((Self.sentences(words, music: music), Date().timeIntervalSince(began)))
