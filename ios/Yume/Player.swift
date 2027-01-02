@@ -68,6 +68,7 @@ final class Player: ObservableObject {
     private var holding = false
     private var background = false
     private var blind = 0
+    private var again = 0 // how often a channel was asked again
     /// Frames are being dropped, so everything else should take it easy.
     private(set) var strained = false
     private var dropped = 0
@@ -87,7 +88,7 @@ final class Player: ObservableObject {
     func open(_ new: Item) {
         close()
         problem = nil; time = 0; duration = 0; aspect = 0; buffering = true; wantsToPlay = true; holding = false; ended = false; covered = false; audioTracks = []; subtitleTracks = []; ownText = ""; ownTrack = nil; fill = false
-        bars = Bars(); seen = []; blind = 0; strained = false; dropped = 0
+        bars = Bars(); seen = []; blind = 0; again = 0; strained = false; dropped = 0
         usesApple = false; fast = false; direct = false; liveEnd = 0; liveStart = 0
         if let u = new.scoped { _ = u.startAccessingSecurityScopedResource() }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -137,7 +138,9 @@ final class Player: ObservableObject {
             } catch {
                 guard let self, !Task.isCancelled, self.item == new else { await relay?.stop(); return }
                 Log.write("Apple's player cannot play this (\(error.localizedDescription)), using mpv")
-                await relay?.stop() // one connection at a time
+                await relay?.stop()
+                if relay != nil { try? await Task.sleep(for: .seconds(1)) } // one connection at a time: give the service a moment to notice
+                guard !Task.isCancelled, self.item == new else { return }
                 self.relay = nil; self.apple?.replaceCurrentItem(with: nil); self.apple = nil
                 self.usesApple = false; self.direct = false; self.time = 0; self.audioTracks = []; self.beat = nil
                 self.openMPV(new, fast: false)
@@ -192,12 +195,12 @@ final class Player: ObservableObject {
             }
             let due = smooth ? looks < 8 && tick % (looks < 4 ? 20 : 50) == 10 : relay != nil && Self.dueForBars(tick)
             let copy = due && !buffering && p.timeControlStatus == .playing ? frames.copyPixelBuffer(forItemTime: p.currentTime(), itemTimeForDisplay: nil) : nil
-            if smooth, due, !buffering, p.timeControlStatus == .playing, looks == 0, copy == nil {
+            if smooth || relay != nil, due, !background, !buffering, p.timeControlStatus == .playing, looks == 0, copy == nil {
                 missing += 1
-                if missing > 5 { throw Failure("there is no picture") }
+                if missing > (smooth ? 5 : 2) { throw Failure("there is no picture") }
             }
             // The picture can arrive and still not be shown. Then the other player has to do it.
-            if smooth, p.timeControlStatus == .playing, !buffering { hidden = l.isReadyForDisplay ? 0 : hidden + 1 }
+            if smooth || relay != nil, !background, p.timeControlStatus == .playing, !buffering { hidden = l.isReadyForDisplay ? 0 : hidden + 1 }
             if hidden == 1 || hidden == 60 { Log.write("the picture is not shown yet") }
             if hidden > 100 { throw Failure("the picture arrives but is not shown") }
             if breaks, tick > 80 { throw Failure("broken on purpose") }
@@ -228,7 +231,7 @@ final class Player: ObservableObject {
             }
             // Something it cannot decode often shows as endless waiting, not as an error.
             idle = waits && wantsToPlay && !holding && !covered && !background ? idle + 1 : 0
-            if idle > (time > 0 && aspect > 0 ? 400 : smooth ? 150 : 200) { throw Failure("it does not start") }
+            if idle > (time > 0 && aspect > 0 ? 400 : smooth ? 150 : relay != nil ? 100 : 200) { throw Failure("it does not start") }
         }
     }
 
@@ -250,7 +253,7 @@ final class Player: ObservableObject {
         var options = [("config", "no"), ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("hwdec", "videotoolbox"), ("profile", "fast"),
                        ("keepaspect", "no"), ("osd-level", "0"), ("sid", "no"), ("sub-auto", "no"), ("idle", "yes"), ("keep-open", "yes"),
                        ("user-agent", new.headers["User-Agent"] ?? agent), ("cache", "yes"), ("demuxer-max-bytes", "96MiB"), ("demuxer-max-back-bytes", "48MiB"),
-                       ("demuxer-readahead-secs", "60"), ("network-timeout", "30"), ("cache-pause-initial", new.isLocal ? "no" : "yes"), ("cache-pause-wait", "3"), ("vd-lavc-dr", "yes"), ("audio-channels", "stereo"), ("deinterlace", "auto")]
+                       ("demuxer-readahead-secs", "60"), ("network-timeout", "30"), ("cache-pause-initial", new.isLocal ? "no" : "yes"), ("cache-pause-wait", "3"), ("vd-lavc-dr", "yes"), ("audio-channels", "stereo")]
         if quickly { options += [("profile", "low-latency"), ("cache", "no"), ("demuxer-readahead-secs", "0.5"), ("audio-buffer", "0.15")] }
         if let r = new.headers["Referer"] { options.append(("referrer", r)) }
         let saved = UserDefaults.standard.double(forKey: "at.\(new.key)")
@@ -280,7 +283,7 @@ final class Player: ObservableObject {
             let now = m.num("time-pos")
             guard tick % 5 == 1 else { Task { @MainActor in if self?.mpv === m { self?.time = now } }; return }
             let length = m.num("duration"), shape = m.num("video-params/aspect"), waits = m.flag("paused-for-cache") || m.flag("seeking") || m.str("time-pos").isEmpty, eof = m.flag("eof-reached")
-            let blank = new.isYouTube && now > 1 && !waits && m.num("estimated-vf-fps") == 0 && m.num("video-out-params/w") == 0
+            let blank = (new.isYouTube || new.fromBuffer) && now > 1 && !waits && m.num("estimated-vf-fps") == 0 && m.num("video-out-params/w") == 0
             let own = m.str("sub-text")
             if tick % 50 == 1 { let n = Int(m.num("frame-drop-count") + m.num("decoder-frame-drop-count")); Task { @MainActor in if self?.mpv === m { self?.count(dropped: n) } } }
             if tryBars, tick % 20 == 11, !waits { let b = m.bars(); Task { @MainActor in if self?.mpv === m { self?.noticed(b) } } }
@@ -301,13 +304,15 @@ final class Player: ObservableObject {
                 if self.buffering != waits { self.buffering = waits }
                 if self.ended != eof { self.ended = eof }
                 // Sound but no picture: take the simpler version.
-                self.blind = (shape == 0 || (new.isYouTube && blank)) && now > 1 && !waits ? self.blind + 1 : 0
+                self.blind = (shape == 0 || blank) && now > 1 && !waits ? self.blind + 1 : 0
                 if self.blind > 8, let b = new.backup {
                     Log.write("no picture, using the simpler version")
                     var simple = new
                     simple.url = b; simple.audio = nil; simple.backup = nil
                     self.replacing?(simple)
                 }
+                // A television channel with sound but no picture: decode it without the help of the chip.
+                if self.blind == 12, new.backup == nil, !self.fast, sounds != nil || !self.audioTracks.isEmpty { Log.write("no picture, decoding in software"); m.set("hwdec", "no") }
                 if let sounds, sounds != self.audioTracks { self.audioTracks = sounds }
                 if let subs, subs != self.subtitleTracks { self.subtitleTracks = subs }
                 if self.ownText != own { self.ownText = own }
@@ -350,6 +355,15 @@ final class Player: ObservableObject {
     private func failed(_ why: String, _ m: MPV) {
         guard mpv === m else { return }
         Log.write("could not play: \(why)")
+        // A channel may refuse for a moment, for example while it still counts the connection of the last one.
+        if let now = item, now.fromBuffer, again < 2 {
+            again += 1
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                if let self, self.mpv === m, self.item == now { m.command(["loadfile", now.url], wait: false) }
+            }
+            return
+        }
         problem = "This video could not be played (\(why))."
     }
 

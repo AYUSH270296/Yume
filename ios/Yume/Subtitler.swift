@@ -223,13 +223,13 @@ final class Subtitler: ObservableObject {
         if !flowing {
             // Television has to start far enough behind to listen, translate and still be in time. Without that, every line is late.
             let costs = [models.main, models.quick].compactMap { $0?.cost }, cost = costs.first { $0 <= 9 } ?? costs.min() ?? 3
-            let room = !player.live || bufferComplete || bufferEnd - t >= min(12 + cost * 1.8, 22)
+            let room = !player.live || bufferComplete || bufferEnd - t >= min(10 + cost * 1.5, 18)
             if (lead >= 2 && room) || finished {
                 if player.live { Log.write(String(format: "start %.0f s behind live, %.1f s of lines ready", bufferEnd - t, lead)) }
                 flowing = true; release(); return
             }
             if !holding, player.wantsToPlay { holding = true; heldSince = Date(); player.hold(true); note = patience ? "Starting…" : nil }
-            if holding, Date().timeIntervalSince(heldSince) > (!patience ? 4 : ready && !player.live ? 9 : 14) { flowing = true; release() }
+            if holding, Date().timeIntervalSince(heldSince) > (!patience ? 4 : player.live ? 8 : ready ? 9 : 14) { flowing = true; release() }
         }
     }
 

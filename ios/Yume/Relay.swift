@@ -18,6 +18,7 @@ actor Relay {
     private var work: Task<Void, Never>?
     private(set) var problem: String?
     private var behind = 0.0, raw = false
+    private var checked = false // whether Apple's player knows the kinds of picture and sound
     private var seen = -1, keys: [URL: Data] = [:]
     /// Our own clock: second 0 of the channel is this moment.
     static let zero = Date(timeIntervalSince1970: 1_700_000_000)
@@ -36,32 +37,40 @@ actor Relay {
     func start(behind: Double) async throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         self.behind = behind
-        let (bytes, reply) = try await URLSession.shared.bytes(for: request(source))
-        var next = bytes.makeAsyncIterator()
-        if let h = reply as? HTTPURLResponse, h.statusCode >= 400 { throw Failure("the server answered with error \(h.statusCode)") }
-        var head = Data()
-        while head.count < 1024, let b = try await next.next() { head.append(b) }
-        if String(decoding: head.prefix(16), as: UTF8.self).contains("#EXTM3U") {
-            var text = head
-            while text.count < 5_000_000, let b = try await next.next() { text.append(b) }
-            try await follow(String(decoding: text, as: UTF8.self), reply.url ?? source)
+        // One connection for everything: many services refuse a second one, even right after the first.
+        var line = Chunks.open(request(source)), head = Data(), playlist = false
+        for attempt in 1 ... 4 {
+            head = Data()
+            for try await chunk in line.stream {
+                if line.status >= 400 { break }
+                head.append(chunk)
+                playlist = String(decoding: head.prefix(16), as: UTF8.self).contains("#EXTM3U")
+                if playlist ? head.count > 5_000_000 : head.count >= 1024 { break } // a playlist is read to its end
+            }
+            if line.status < 400 { break }
+            // After a change of channel the service may still count the old connection for a moment.
+            Log.write("relay: the server answered with error \(line.status)")
+            if attempt == 4 || line.status == 404 { throw Failure("the server answered with error \(line.status)") }
+            try await Task.sleep(for: .seconds(Double(attempt) * 0.8))
+            line = Chunks.open(request(source))
+        }
+        if playlist {
+            try await follow(String(decoding: head, as: UTF8.self), line.reply?.url ?? source)
         } else if TS.offset(head) != nil {
-            bytes.task.cancel()
             raw = true
-            receive()
+            receive(head, line)
         } else {
-            bytes.task.cancel()
-            throw Failure("neither HLS nor TS")
+            throw Failure(head.isEmpty ? "nothing arrived" : "neither HLS nor TS")
         }
         let local = LocalServer { [weak self] name in await self?.answer(name) }
         server = local
         let base = try await local.start()
         for _ in 0 ..< 200 { // up to 20 seconds
-            if let problem { throw Failure(problem) }
+            if let problem { stop(); throw Failure(problem) }
             if end - (parts.first?.start ?? 0) >= min(behind, raw ? 8 : 12), parts.count >= 2 { break }
             try await Task.sleep(for: .milliseconds(100))
         }
-        guard !parts.isEmpty else { throw Failure("nothing arrived") }
+        guard !parts.isEmpty else { stop(); throw Failure("nothing arrived") }
         return URL(string: base + "live.m3u8")!
     }
 
@@ -127,6 +136,7 @@ actor Relay {
                 do {
                     try await self.take(text, address)
                     misses = 0
+                } catch let e as Unknown { await self.fail(e.what); return
                 } catch { misses += 1; Log.write("relay: \(error.localizedDescription)") }
                 if misses > 8 { await self.fail("the channel stopped"); return }
                 let every = Double(text.range(of: "#EXT-X-TARGETDURATION:").flatMap { Int(text[$0.upperBound...].prefix { $0.isNumber }) } ?? 6)
@@ -172,6 +182,7 @@ actor Relay {
                 if keys[u] == nil { keys[u] = try await fetch(u).0 }
                 d = try Self.decrypt(d, key: keys[u]!, iv: iv, n: p.n)
             }
+            if !checked { checked = true; if kind == "ts" { try TS.check(d) } }
             let gap = seen >= 0 && p.n > seen + 1
             seen = p.n
             try add(d, length: p.length, fresh: p.fresh || gap)
@@ -206,17 +217,22 @@ actor Relay {
 
     // MARK: TS
 
-    private func receive() {
+    private func receive(_ head: Data, _ open: Chunks.Line) {
         let request = request(source)
         work = Task { [weak self] in
-            var tries = 0
+            var tries = 0, head = head, line: Chunks.Line? = open
             while !Task.isCancelled, tries < 8 {
-                let cutter = TS()
+                let cutter = TS(), now = line ?? Chunks.open(request)
+                line = nil
                 do {
-                    for try await chunk in Chunks.open(request) {
+                    for piece in try cutter.feed(head) { try await self?.add(piece.data, length: piece.length, fresh: false) }
+                    head = Data()
+                    for try await chunk in now.stream {
                         guard let self else { return }
                         for piece in try cutter.feed(chunk) { try await self.add(piece.data, length: piece.length, fresh: piece.first && tries > 0); tries = min(tries, 1) }
                     }
+                    if now.status >= 400 { Log.write("relay: the server answered with error \(now.status)") }
+                } catch let e as Unknown { await self?.fail(e.what); return
                 } catch let e as Failure { await self?.fail(e.localizedDescription); return
                 } catch { Log.write("relay: \(error.localizedDescription)") }
                 tries += 1 // the connection ended: ask again
@@ -265,17 +281,30 @@ actor Relay {
     }
 }
 
+/// A kind of picture or sound that Apple's player does not know. Trying again will not help.
+struct Unknown: Error { let what: String }
+
 /// Bytes as they arrive, in chunks.
-private final class Chunks: NSObject, URLSessionDataDelegate {
+final class Chunks: NSObject, URLSessionDataDelegate {
+    final class Line: @unchecked Sendable {
+        var status: Int { (reply as? HTTPURLResponse)?.statusCode ?? 0 }
+        fileprivate(set) var reply: URLResponse?; fileprivate(set) var stream: AsyncThrowingStream<Data, Error>! }
     private let out: AsyncThrowingStream<Data, Error>.Continuation
-    private init(_ c: AsyncThrowingStream<Data, Error>.Continuation) { out = c }
-    static func open(_ r: URLRequest) -> AsyncThrowingStream<Data, Error> {
-        AsyncThrowingStream { c in
-            let s = URLSession(configuration: .ephemeral, delegate: Chunks(c), delegateQueue: nil)
+    private weak var line: Line?
+    private init(_ c: AsyncThrowingStream<Data, Error>.Continuation, _ l: Line) { out = c; line = l }
+    static func open(_ r: URLRequest) -> Line {
+        let line = Line()
+        line.stream = AsyncThrowingStream { c in
+            let s = URLSession(configuration: .ephemeral, delegate: Chunks(c, line), delegateQueue: nil)
             let t = s.dataTask(with: r)
             c.onTermination = { _ in t.cancel(); s.invalidateAndCancel() }
             t.resume()
         }
+        return line
+    }
+    func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        line?.reply = response
+        completionHandler(.allow)
     }
     func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) { out.yield(data) }
     func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) { if let e { out.finish(throwing: e) } else { out.finish() } }
@@ -292,6 +321,9 @@ final class TS {
         let b = [UInt8](d.prefix(1024))
         return (0 ..< 188).first { i in stride(from: i, to: b.count, by: 188).allSatisfy { b[$0] == 0x47 } && b.count > i + 188 }
     }
+
+    /// Looks into a piece of an HLS channel. Throws when Apple's player would show no picture or give no sound.
+    static func check(_ d: Data) throws { _ = try TS().feed(d.prefix(400_000)) }
 
     func feed(_ d: Data) throws -> [Piece] {
         rest += d
@@ -326,10 +358,12 @@ final class TS {
                 while k + 4 < min(188, t + 3 + size - 4) {
                     if [0x1B, 0x24].contains(p[k]) { sort = p[k]; video = Int(p[k + 1] & 0x1F) << 8 | Int(p[k + 2]) }
                     if [0x03, 0x04, 0x06, 0x0F, 0x11, 0x81, 0x87].contains(p[k]) { sounds.insert(p[k]) }
-                    if [0x01, 0x02, 0x10, 0x42, 0xD1, 0xEA].contains(p[k]) { throw Failure("a kind of video Apple's player does not know") }
+                    // In this packaging Apple's player knows H.264 only. Of HEVC and MPEG-2 channels it plays nothing but the sound.
+                    if [0x01, 0x02, 0x10, 0x24, 0x33, 0x42, 0xD1, 0xEA].contains(p[k]) { throw Unknown(what: String(format: "Apple's player does not know this kind of picture, %02x", p[k])) }
                     k += 5 + (Int(p[k + 3] & 0x0F) << 8 | Int(p[k + 4]))
                 }
-                if !sounds.isEmpty, sounds.isDisjoint(with: [0x0F, 0x81, 0x87]) { throw Failure("a kind of sound Apple's player does not know") }
+                if !sounds.isEmpty, sounds.isDisjoint(with: [0x0F, 0x81, 0x87]) { throw Unknown(what: "Apple's player does not know this kind of sound, " + sounds.map { String(format: "%02x", $0) }.joined(separator: " ")) }
+                if video >= 0 { Log.write("channel: picture \(String(sort, radix: 16)), sound \(sounds.map { String($0, radix: 16) }.joined(separator: " "))") }
             }
         } else if id == video, starts, body + 14 < 188, p[body] == 0, p[body + 1] == 0, p[body + 2] == 1, p[body + 7] & 0x80 != 0 {
             let q = body + 9
