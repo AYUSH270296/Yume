@@ -3,6 +3,7 @@
 // It says "ready" and then answers requests. A request is a line "samples music translate detect" and the sound as 16 bit,
 // 16 kHz mono. The answer is one line of JSON: {"lang":"ja","sure":0.95,"lines":[{"s":0.1,"e":2.5,"ja":"...","en":"..."}]}
 // The iPhone app does the same in ios/Yume/Japanese.swift.
+#include <cmath>
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -168,6 +169,13 @@ struct Translator {
     if (!(ctx = llama_init_from_model(model, cp))) return false;
     vocab = llama_model_get_vocab(model);
     sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    // Only English may come out: no Japanese, Chinese or Korean letters ("circulating" once came as 循ulating).
+    std::vector<llama_logit_bias> never; int all = llama_vocab_n_tokens(vocab);
+    for (llama_token t = 0; t < all; t++) {
+      char piece[256]; int c = llama_token_to_piece(vocab, t, piece, sizeof piece, 0, false);
+      for (int i = 0; i < c; i++) if ((unsigned char)piece[i] >= 0xE3) { never.push_back({t, -INFINITY}); break; }
+    }
+    llama_sampler_chain_add(sampler, llama_sampler_init_logit_bias(all, (int)never.size(), never.data()));
     llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
     return true;
   }

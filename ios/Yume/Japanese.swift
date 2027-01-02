@@ -152,6 +152,14 @@ final class Translator {
         self.model = model; self.context = context
         vocab = llama_model_get_vocab(model)
         sampler = llama_sampler_chain_init(llama_sampler_chain_default_params())
+        // Only English may come out: no Japanese, Chinese or Korean letters ("circulating" once came as 循ulating).
+        var never: [llama_logit_bias] = [], piece = [CChar](repeating: 0, count: 256)
+        let all = llama_vocab_n_tokens(vocab)
+        for t in 0..<all {
+            let c = Int(llama_token_to_piece(vocab, t, &piece, Int32(piece.count), 0, false))
+            if c > 0, piece[0..<c].contains(where: { UInt8(bitPattern: $0) >= 0xE3 }) { never.append(llama_logit_bias(token: t, bias: -.infinity)) }
+        }
+        llama_sampler_chain_add(sampler, llama_sampler_init_logit_bias(all, Int32(never.count), never))
         llama_sampler_chain_add(sampler, llama_sampler_init_greedy())
     }
     deinit { llama_sampler_free(sampler); llama_free(context); llama_model_free(model) }
