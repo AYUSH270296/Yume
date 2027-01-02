@@ -26,7 +26,7 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [x] Kotatsu room with CRT, rakugo theatre, soft glow, removal of black bars inside a video
 
 **Built, but not yet tried on real hardware**
-- [x] Mac with Intel processor: starts, plays, television room (subtitles still to be judged)
+- [x] Mac with Intel processor: starts, plays, television room, live television with subtitles for talk and songs
 - [ ] Mac with Apple silicon
 - [ ] Windows with NVIDIA or AMD graphics
 - [ ] Processors without AVX2
