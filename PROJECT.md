@@ -53,6 +53,8 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [ ] Training a model of our own, only if the test shows that nothing existing is good enough
 
 **Ideas for later**
+- [ ] A short list of names and set phrases for the translator (Zenigata Heiji, 御用だ). Measured with accuracy/words.py: replacing the word before translating helps with names and set phrases; for history words the translator is already good, and a word such as 殿 does harm inside 殿下
+- [ ] Capital letters: the translator sometimes writes "i'm"
 - [ ] Let the translator see the lines before, so that it knows who speaks (a man was made to say "I'm a good girl"). Measure it first
 - [ ] Notice text that is part of the picture, and move out of its way
 - [ ] The Yume icon on the player window and in the taskbar, instead of mpv's own
