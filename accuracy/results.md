@@ -82,6 +82,6 @@ Mistakes when writing down the Japanese:
 | TinyASR, as it comes | 18% | 35% | 68% | 18 of 90 | 0.4 |
 | TinyASR, voice detector off | 15% | 14% | 21% | 1 of 90 | 0.6 |
 | TinyASR, cut into pieces | 19% | 24% | 31% | 0 of 90 | 0.7 |
-| TinyASR, heard both ways (in Yume) | 16% | 17% | 18% | 0 of 90 | 1.3 |
+| TinyASR, heard both ways (in Yume) | 16% | 15% | 18% | 0 of 90 | 1.9 |
 
 **What this says:** TinyASR's voice detector throws singing away, so Yume turns it off for music. Then it hears songs about as well as Whisper small. The large Whisper models stay better for songs. This is clear singing with a made-up band. Real pop songs are harder for all of them.

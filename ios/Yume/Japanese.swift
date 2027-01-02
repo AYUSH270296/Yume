@@ -250,9 +250,9 @@ final class Japanese: Listener, @unchecked Sendable {
     func transcribe(_ x: [Float], language: String, translate: Bool, hurry: Bool, music: Bool) async throws -> (cues: [Cue], complete: Bool) {
         let began = Date()
         let (lines, heard) = try await run { me -> Result<([Line], Double), Failure> in
-            // Talking is heard one utterance at a time: with several sentences and pauses in one go TinyASR skips some of them.
-            // Songs are understood better in one go, and the voice detector does not know singing. So with music everything is
-            // heard both ways. Clearly more words in pieces mean that sentences were skipped.
+            // With several short sentences and pauses in one go TinyASR sometimes skips some of them. But songs, and talk in
+            // a crowd, are understood better in one go. So everything is heard both ways, and the pieces are used only when
+            // they have clearly more words. The voice detector does not know singing, so it is off for music.
             var cuts = [UInt32](repeating: 0, count: 200)
             let most: Float = music ? 10 : 12, all: Int32 = music ? 1 : 0
             let n = Int(tinyasr_utterances(me.ear, x, x.count, 0.3, 0.2, 0.4, most, all, &cuts, 100))
@@ -265,10 +265,10 @@ final class Japanese: Listener, @unchecked Sendable {
             func length(_ w: [Word]) -> Double { Double(w.map(\.text.count).reduce(0, +)) }
             var words: [Word] = []
             do {
-                if music { words = try me.words(x, [0..<x.count], hurry) }
-                if !music || parts.count > 1 {
+                words = try me.words(x, [0..<x.count], hurry)
+                if parts.count > 1 {
                     let other = try me.words(x, parts, hurry)
-                    if !music || length(other) > length(words) * 1.25 + 3 { words = other }
+                    if length(other) > length(words) * 1.5 + 3 { words = other }
                 }
             } catch { return .failure(error as? Failure ?? Failure(error.localizedDescription)) }
             return .success((Self.sentences(words, music: music), Date().timeIntervalSince(began)))

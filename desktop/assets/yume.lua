@@ -170,6 +170,14 @@ local room, room_shape = false, 0
 local look = { -- subtitles sit inside the television
     { "keepaspect", "no" }, { "sub-pos", "69" }, { "sub-scale", "0.74" }, { "sub-margin-x", "330" }, { "sub-ass-override", "force" },
 }
+-- Some videos have subtitles in the picture itself. Yume's can move to the top, so that both can be read.
+local at_top = mp.get_opt("yume-top") == "yes"
+local function place_subs()
+    mp.set_property("sub-align-y", at_top and "top" or "bottom")
+    mp.set_property("sub-margin-y", at_top and (room and "95" or "34") or "40")
+end
+mp.register_script_message("place", function(v) at_top = v == "yes"; place_subs() end)
+place_subs()
 local usual = {}
 local function update_room()
     local w, h = mp.get_osd_size()
@@ -186,6 +194,7 @@ local function update_room()
             if want then usual[p[1]] = mp.get_property(p[1]) end
             mp.set_property(p[1], want and p[2] or usual[p[1]])
         end
+        place_subs()
         mp.commandv("change-list", "glsl-shaders", want and "append" or "remove", utils.join_path(art_dir, "room.glsl"))
     end
     if room and math.abs(shape - room_shape) > 0.001 then

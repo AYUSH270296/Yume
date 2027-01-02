@@ -104,6 +104,7 @@ type Config struct {
 	Translate bool
 	Model     string
 	Sync      bool
+	Top       bool // subtitles at the top, clear of any that are part of the picture
 	Playlist  string
 	Theme     string // auto, yume or rakugo
 	Cheeky    bool
@@ -257,7 +258,7 @@ func main() {
 		if p := ownPicture(a.dir); p != "" && writeOwnScene(p, filepath.Join(a.art, "own0.bgra")) == nil {
 			args = append(args, "--script-opts-append=yume-scene=own0")
 		}
-		args = append(args, "--script-opts-append=yume-art="+a.art, "--script-opts-append=yume-theme="+a.cfg.Theme, "--script-opts-append=yume-cheeky="+yesNo(a.cfg.Cheeky), "--script-opts-append=yume-guests="+yesNo(a.cfg.Guests), "--script-opts-append=yume-frame="+a.cfg.Frame, "--script-opts-append=yume-trim="+yesNo(a.cfg.Trim))
+		args = append(args, "--script-opts-append=yume-art="+a.art, "--script-opts-append=yume-theme="+a.cfg.Theme, "--script-opts-append=yume-cheeky="+yesNo(a.cfg.Cheeky), "--script-opts-append=yume-guests="+yesNo(a.cfg.Guests), "--script-opts-append=yume-frame="+a.cfg.Frame, "--script-opts-append=yume-trim="+yesNo(a.cfg.Trim), "--script-opts-append=yume-top="+yesNo(a.cfg.Top))
 	}
 	cmd := exec.Command(a.mpvExe, append(append(args, "--"), os.Args[1:]...)...)
 	if err := cmd.Start(); err != nil {
@@ -547,6 +548,14 @@ func (a *App) command(name string, args []string) {
 		a.mu.Unlock()
 		a.setSubs(on)
 		a.mpv.osd("AI subtitles: " + onOff(on))
+	case "place": // to the other end of the picture
+		a.mu.Lock()
+		a.cfg.Top = !a.cfg.Top
+		top := a.cfg.Top
+		a.save()
+		a.mu.Unlock()
+		a.mpv.call("script-message-to", "yume", "place", yesNo(top))
+		a.mpv.osd("Subtitles: at the " + place(top))
 	case "room": // the kotatsu room, or a larger picture with a soft glow around it
 		a.mu.Lock()
 		if a.cfg.Frame == "auto" || a.cfg.Frame == "room" {
@@ -568,6 +577,13 @@ func (a *App) command(name string, args []string) {
 	case "quit": // the player says goodbye and quits by itself; this is only a safety net
 		time.AfterFunc(5*time.Second, func() { a.mpv.call("quit") })
 	}
+}
+
+func place(top bool) string {
+	if top {
+		return "top"
+	}
+	return "bottom"
 }
 
 func (a *App) pictureMenu() {
@@ -800,7 +816,7 @@ func (a *App) subsMenu() {
 	}
 	a.menu("subs", "AI subtitles:", []string{
 		"AI subtitles: " + onOff(c.Subs), "Spoken language: " + lang, "Show: " + out, "Quality: " + model,
-		"Pause the video when subtitles are not ready: " + onOff(c.Sync), "Save as .srt",
+		"Pause the video when subtitles are not ready: " + onOff(c.Sync), "Place: at the " + place(c.Top) + "   (T)", "Save as .srt",
 	}, 1, func(i int) {
 		switch i {
 		case 0:
@@ -840,6 +856,9 @@ func (a *App) subsMenu() {
 			a.mu.Unlock()
 			a.subsMenu()
 		case 5:
+			a.command("place", nil)
+			a.subsMenu()
+		case 6:
 			a.export()
 		}
 	})

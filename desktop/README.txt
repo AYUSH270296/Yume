@@ -24,6 +24,7 @@ without waiting. Finished subtitles are remembered, so opening a video again is 
 Automatic quality starts with a 252 MB model, checks once how fast your graphics card and processor are,
 and fetches a better 514 MB model in the background if your computer can keep up.
 If a video has its own English subtitles, those are used; press A for AI subtitles instead.
+If subtitles are part of the picture itself, press T to move Yume's to the top, or A to hide them.
 Translation goes into English only. A turns AI subtitles on or off, Ctrl+S saves them as .srt.
 
 PICTURE (menu > Picture)
