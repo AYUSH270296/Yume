@@ -158,6 +158,7 @@ final class Translator {
             if llama_decode(context, llama_batch_get_one(&t, 1)) != 0 { break }
         }
         var out = String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        while out.hasPrefix("-") || out.hasPrefix(" ") { out.removeFirst() }
         out = out.prefix(1).uppercased() + out.dropFirst()
         if known.count > 300 { known = [:] }
         known[text] = out

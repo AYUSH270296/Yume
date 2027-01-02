@@ -118,7 +118,7 @@ struct Translator {
       if (llama_decode(ctx, llama_batch_get_one(&k, 1))) break;
     }
     for (char &c : out) if (c == '\n') c = ' ';
-    while (!out.empty() && out[0] == ' ') out.erase(0, 1);
+    while (!out.empty() && (out[0] == ' ' || out[0] == '-')) out.erase(0, 1);
     if (!out.empty() && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32;
     if (known.size() > 300) known.clear();
     return known[text] = out;

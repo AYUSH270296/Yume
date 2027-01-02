@@ -12,7 +12,7 @@ MODERN="-DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON
 case $FOR in
   windows) RUST=x86_64-pc-windows-gnu
     for t in cc c++ ar ranlib; do printf '#!/bin/sh\nexec python3 -m ziglang %s "$@"\n' $t > "zig/zig$t"; done; chmod +x zig/*
-    CXX="$W/zig/zigc++ -target x86_64-windows-gnu -s"; LIBS="-static -lws2_32 -luserenv -lntdll -lsynchronization -lbcrypt -ladvapi32 -lkernel32"
+    CXX="$W/zig/zigc++ -target x86_64-windows-gnu -s"; LIBS="-static -lws2_32 -luserenv -lntdll -lapi-ms-win-core-synch-l1-2-0 -lbcrypt -ladvapi32 -lkernel32"
     OPT="$MODERN -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_C_COMPILER=$W/zig/zigcc -DCMAKE_CXX_COMPILER=$W/zig/zigc++ -DCMAKE_AR=$W/zig/zigar -DCMAKE_RANLIB=$W/zig/zigranlib -DCMAKE_C_COMPILER_TARGET=x86_64-windows-gnu -DCMAKE_CXX_COMPILER_TARGET=x86_64-windows-gnu -DCMAKE_C_FLAGS=-D_WIN32_WINNT=0x0A00 -DCMAKE_CXX_FLAGS=-D_WIN32_WINNT=0x0A00";;
   *) RUST=${FOR/arm64/aarch64}-apple-darwin; CXX="clang++ -arch $FOR -mmacosx-version-min=14.0"; LIBS="-framework Accelerate"
     OPT="-DCMAKE_OSX_ARCHITECTURES=$FOR -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DGGML_METAL=OFF"; [ "$FOR" = x86_64 ] && OPT="$OPT $MODERN"; export MACOSX_DEPLOYMENT_TARGET=14.0;;
