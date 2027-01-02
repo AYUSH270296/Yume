@@ -14,7 +14,7 @@ import (
 type machine struct {
 	ram      float64 // gigabytes
 	cores    int
-	modern   bool // processor has AVX2, as nearly all since 2013
+	modern   bool // has AVX2, as nearly all Intel and AMD processors since 2013; Apple's are always modern
 	portable bool // running on battery at the start
 }
 
@@ -23,7 +23,7 @@ func (m machine) String() string {
 }
 
 func look() machine {
-	return machine{ram: memoryGB(), cores: runtime.NumCPU(), modern: cpu.X86.HasAVX2 && cpu.X86.HasFMA && cpu.X86.HasBMI2, portable: onBattery()}
+	return machine{ram: memoryGB(), cores: runtime.NumCPU(), modern: runtime.GOARCH != "amd64" || cpu.X86.HasAVX2 && cpu.X86.HasFMA && cpu.X86.HasBMI2, portable: onBattery()}
 }
 
 var powers = [][2]string{{"auto", "Automatic"}, {"light", "Light, cool and quiet"}, {"balanced", "Balanced"}, {"max", "Maximum, uses everything"}}
