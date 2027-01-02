@@ -39,7 +39,7 @@ pub struct App {
     // the picture
     pace: (u32, f32), drawn: Instant, pub weak: bool, pub layers: [Tex; 3], pub hues: Tex, pub canvas: Tex, pub canvas_size: (u32, u32), pub small: Tex, pub soft: Tex, pub fresh: bool, pub shape: Shape, pub codec: String, pub room: bool, pub tube: [f32; 4], zoomed: bool, pub strain: u32, drops: f64, bad: u32, frame_mode: String, dirty: bool,
     // screens
-    pub idle: bool, pub loading: bool, pub hold: bool, pub waiting: bool, pub act: Option<(Act, Instant, After)>, pub sel: usize, pub welcome: Welcome, files_given: bool, pub lift: [f32; 4], pub clacked: bool, clack: bool, pub scene_at: Option<Instant>, pub skipped: Option<Instant>, pub master: Option<Clip>,
+    pub idle: bool, pub loading: bool, pub hold: bool, pub waiting: bool, pub act: Option<(Act, Instant, After)>, pub sel: usize, pub welcome: Welcome, files_given: bool, settled_in: bool, pub lift: [f32; 4], pub clacked: bool, clack: bool, pub scene_at: Option<Instant>, pub skipped: Option<Instant>, pub master: Option<Clip>,
     pub menu: Option<Menu>, trail: Vec<String>, chose: Option<(String, Instant)>, pub menu_at: Instant, pub menu_gone: Instant, pub still_at: Instant,
     pub period: bool, theme: String, cheeky: bool, guests: bool, pub guest: Option<Guest>, guest_due: Option<(Instant, Option<&'static str>)>, greeted: String, group: String, now: String, at: (f64, f64),
     pub sides: [Side; 2], pub sides_until: Instant, pub controls: bool,
@@ -64,7 +64,7 @@ impl App {
         App {
             places, window: None, gpu: None, mpv: None, art: None, text: None, core: None, trouble: None, born: now, scale: 1., mods: ModifiersState::empty(), mouse: (-1., -1.), awake: Awake::default(),
             pace: (0, 0.), drawn: now, weak: false, layers: [0; 3], hues: 0, canvas: 0, canvas_size: (0, 0), small: 0, soft: 0, fresh: false, shape: Shape::default(), codec: String::new(), room: false, tube: [0.; 4], zoomed: false, strain: 0, drops: 0., bad: 0, frame_mode: text("Frame", "auto"), dirty: true,
-            idle: true, loading: false, hold: false, waiting: false, act: None, sel: 0, welcome: Welcome::Bow, files_given: false, lift: [0.; 4], clacked: false, clack: !flag("Quiet", false), scene_at: None, skipped: None, master: None, menu: None, trail: vec![], chose: None, menu_at: now, menu_gone: now, still_at: soon(90_000),
+            idle: true, loading: false, hold: false, waiting: false, act: None, sel: 0, welcome: Welcome::Bow, files_given: false, settled_in: false, lift: [0.; 4], clacked: false, clack: !flag("Quiet", false), scene_at: None, skipped: None, master: None, menu: None, trail: vec![], chose: None, menu_at: now, menu_gone: now, still_at: soon(90_000),
             period: text("Theme", "auto") == "rakugo", theme: text("Theme", "auto"), cheeky: flag("Cheeky", true), guests: flag("Guests", true), guest: None, guest_due: None, greeted: String::new(), group: String::new(), now: String::new(), at: (1., 1.),
             sides: [Side { name: String::new(), over: false }, Side { name: String::new(), over: false }], sides_until: now, controls: false,
             toast: None, note: String::new(), fetch: String::new(), load_at: None, title: String::new(), we_paused: false, resume: false, at_top: flag("Top", false), eof: false, paused: false, level: String::new(),
@@ -358,6 +358,8 @@ impl App {
     /// The bow can always be skipped.
     fn skip(&mut self) -> bool {
         if self.act.is_some() { self.end_act(); return true; }
+        // The key or click that opened Yume may still arrive here; it was not meant for the master.
+        if self.welcome == Welcome::Bow && self.scene_at.is_none_or(|t| t.elapsed().as_secs_f32() < 0.7) { return self.screen() == Screen::Start; }
         if self.screen() == Screen::Start && self.welcome == Welcome::Bow && !self.welcomed() { self.welcome = Welcome::Over; self.skipped = Some(Instant::now()); self.dirty = true; return true; }
         false
     }
@@ -370,6 +372,7 @@ impl App {
                 Event::Shutdown => { self.quitting = true; el.exit(); return; }
                 Event::Message(a) => self.message(&a),
                 Event::StartFile => {
+                    (self.settled_in, self.idle) = (true, false);
                     (self.act, self.hold, self.waiting, self.strain, self.bad, self.drops, self.eof) = (None, false, false, if self.weak { 2 } else { 0 }, 0, 0., false);
                     self.update_pause();
                     self.stop_guest();
@@ -399,7 +402,9 @@ impl App {
     fn property(&mut self, n: &str, v: Value) {
         let (flag, num) = (v == Value::Flag(true), if let Value::Num(x) = v { x } else { 0. });
         match n {
-            "idle-active" => { self.idle = flag; if flag { self.pick_theme(None); self.hold = false; self.title.clear(); self.set_title(); } self.refresh(); }
+            // While the player is still loading its parts it is "not idle", although no film is coming. Believed, that would end the bow.
+            "idle-active" if !flag && !self.settled_in && !self.files_given => return,
+            "idle-active" => { self.settled_in = true; self.idle = flag; if flag { self.pick_theme(None); self.hold = false; self.title.clear(); self.set_title(); } self.refresh(); }
             "pause" => {
                 self.paused = flag;
                 if !flag && self.we_paused { // the viewer pressed play: do as they say
@@ -609,7 +614,7 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => { self.scale = scale_factor as f32; self.dirty = true; }
             WindowEvent::RedrawRequested => if self.gpu.is_some() { self.redraw() },
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
-            WindowEvent::KeyboardInput { event, .. } => if event.state == ElementState::Pressed { let t = event.text.as_ref().map(|t| t.to_string()); self.key(&event.logical_key, t.as_deref()); },
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => if event.state == ElementState::Pressed { let t = event.text.as_ref().map(|t| t.to_string()); self.key(&event.logical_key, t.as_deref()); },
             WindowEvent::Ime(Ime::Commit(t)) => self.typed(&t),
             WindowEvent::CursorMoved { position, .. } => self.moved(position.x as f32, position.y as f32),
             WindowEvent::CursorLeft { .. } => { self.controls = false; for s in &mut self.sides { s.over = false; } self.mpv(&["keypress", "MOUSE_LEAVE"]); self.dirty = true; }
