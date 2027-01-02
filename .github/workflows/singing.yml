@@ -1,0 +1,29 @@
+name: Singing test
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  singing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        models: ["tinyasr tinyasr@0.1,0.05 tinyasr@0,0 ggml-small-q8_0.bin", "ggml-large-v3-turbo-q5_0.bin", "ggml-large-v3-q5_0.bin", "ggml-medium-q5_0.bin"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg cmake python3-numpy python3-soundfile unzip && pip install -q --break-system-packages gdown
+          gdown -q 1hPHwOkSe2Vnq6hXrhVtzNskJjVMQmvN_ -O pjs.zip && mkdir pjs && unzip -qo pjs.zip -d pjs && ls pjs/* | head
+          source scripts/versions.sh && mkdir -p work/tiny && git clone -q --depth 1 -b "$WHISPER" https://github.com/ggml-org/whisper.cpp work/whisper.cpp
+          cmake -S work/whisper.cpp -B work/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF >/dev/null && cmake --build work/whisper.cpp/build -j4 --target whisper-cli >/dev/null
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/dkaraush/tinyasr.git work/tinyasr && cd work/tinyasr && git sparse-checkout set src include
+          # for the test, the limits of the voice detector can be set from outside
+          python3 - <<'PY'
+          s = open("src/model.rs").read(); a = "let (vad_on, vad_off) = vad_thresholds(&w.text)?;"; assert a in s
+          s = s.replace(a, a + ' let (vad_on, vad_off) = match std::env::var("TINY_VAD") { Ok(v) => { let mut i = v.split(\',\').map(|x| x.parse::<f32>().unwrap()); (i.next().unwrap(), i.next().unwrap()) } _ => (vad_on, vad_off) };')
+          open("src/model.rs", "w").write(s)
+          PY
+          cargo build -q --release --features c-api && cd ../..
+          for f in ja.tzf silero_vad.onnx; do curl -sfL "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/$f.gz" | gunzip > "work/tiny/$f"; done; mv work/tiny/silero_vad.onnx work/tiny/vad.onnx
+          gcc -O2 -Iwork/tinyasr/include accuracy/tinyasr.c work/tinyasr/target/release/libtinyasr.a -lpthread -ldl -lm -o work/tiny/hear
+      - run: python3 accuracy/singing.py pjs ${{ matrix.models }}
