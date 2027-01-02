@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -23,6 +24,9 @@ import (
 // See japanese/main.cpp.
 
 const japaneseModel = "yume-japanese"
+
+//go:embed assets/words.txt
+var wordList []byte
 
 var errForeign = errors.New("this is not Japanese")
 
@@ -130,6 +134,7 @@ func (a *App) japaneseExe() string {
 }
 
 func startJapanese(ctx context.Context, exe, dir string, threads int, log io.Writer) (*Whisper, error) {
+	os.WriteFile(filepath.Join(dir, japaneseModel, "words.txt"), wordList, 0o644)
 	cmd := exec.Command(exe, fmt.Sprint(threads))
 	cmd.Dir = filepath.Join(dir, japaneseModel)
 	cmd.Stderr = log

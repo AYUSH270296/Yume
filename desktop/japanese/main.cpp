@@ -3,10 +3,12 @@
 // It says "ready" and then answers requests. A request is a line "samples music translate detect" and the sound as 16 bit,
 // 16 kHz mono. The answer is one line of JSON: {"lang":"ja","sure":0.95,"lines":[{"s":0.1,"e":2.5,"ja":"...","en":"..."}]}
 // The iPhone app does the same in ios/Yume/Japanese.swift.
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <regex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -21,6 +23,55 @@ extern "C" {
 }
 
 struct Line { std::string text; double start, end; };
+
+// What words.txt and my-words.txt say, see there.
+struct Words {
+  std::string expect;
+  std::vector<std::pair<std::wregex, std::wstring>> heard;
+  std::vector<std::pair<std::string, std::string>> english;
+  static std::wstring wide(const std::string &s) { // all letters in question have at most 16 bits
+    std::wstring w;
+    for (size_t i = 0; i < s.size();) {
+      unsigned c = (unsigned char)s[i++]; int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+      if (more) c &= 0x3F >> more;
+      while (more-- && i < s.size()) c = c << 6 | (s[i++] & 0x3F);
+      if (c > 0xFFFF) c = '?';
+      w += (wchar_t)c;
+    }
+    return w;
+  }
+  static std::string narrow(const std::wstring &w) {
+    std::string s;
+    for (wchar_t x : w) { unsigned c = (unsigned)x & 0xFFFF; if (c < 0x80) s += (char)c; else if (c < 0x800) { s += (char)(0xC0 | c >> 6); s += (char)(0x80 | (c & 63)); } else { s += (char)(0xE0 | c >> 12); s += (char)(0x80 | (c >> 6 & 63)); s += (char)(0x80 | (c & 63)); } }
+    return s;
+  }
+  static std::string trim(std::string s) {
+    size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n"); return a == std::string::npos ? "" : s.substr(a, b - a + 1);
+  }
+  void read(const char *name) {
+    FILE *f = fopen(name, "rb"); if (!f) return;
+    char line[1000];
+    while (fgets(line, sizeof line, f)) {
+      std::string l = line; if (!l.compare(0, 3, "\xEF\xBB\xBF")) l.erase(0, 3);
+      l = trim(l); if (l.empty() || l[0] == '#') continue;
+      size_t eq = l.find(" = "), to = l.find(" > ");
+      if (eq != std::string::npos) { try { heard.push_back({std::wregex(wide(trim(l.substr(0, eq)))), wide(trim(l.substr(eq + 3)))}); } catch (...) { fprintf(stderr, "words: cannot read \"%s\"\n", l.c_str()); } }
+      else if (to != std::string::npos) english.push_back({trim(l.substr(0, to)), trim(l.substr(to + 3))});
+      else expect += l + "\n";
+    }
+    fclose(f);
+    std::stable_sort(english.begin(), english.end(), [](auto &a, auto &b) { return a.first.size() > b.first.size(); });
+  }
+  std::string meant(const std::string &s) const { std::wstring w = wide(s); for (auto &h : heard) w = std::regex_replace(w, h.first, h.second); return narrow(w); }
+  std::string named(std::string s) const {
+    for (auto &n : english) for (size_t i = 0; (i = s.find(n.first, i)) != std::string::npos;) {
+      std::string w = n.second; if (i) w = " " + w; if (i + n.first.size() < s.size()) w += " ";
+      s.replace(i, n.first.size(), w); i += w.size();
+    }
+    return s;
+  }
+};
+static Words known_words;
 
 static size_t letters(const std::string &s) { size_t n = 0; for (char c : s) n += (c & 0xC0) != 0x80; return n; }
 static bool ends(const std::string &s, const char *t) { size_t n = strlen(t); return s.size() >= n && !s.compare(s.size() - n, n, t); }
@@ -54,6 +105,7 @@ static bool hear(tinyasr_models *m, const float *x, const std::vector<std::pair<
     if (p.second <= p.first) continue;
     tinyasr_file *f = tinyasr_file_new(m, "ja", 0, err, sizeof err);
     if (!f) { fprintf(stderr, "%s\n", err); return false; }
+    if (!known_words.expect.empty()) tinyasr_file_set_phrases(f, known_words.expect.c_str(), 2);
     double from = p.first / 16000.0, to = p.second / 16000.0;
     tinyasr_file_push(f, x + p.first, p.second - p.first);
     while (const char *w = tinyasr_file_next(f)) words(w, from, to, out);
@@ -69,7 +121,7 @@ static std::vector<Line> sentences(const std::vector<Line> &all, bool music) {
   for (Line w : all) {
     size_t a = w.text.find_first_not_of(". \n"), b = w.text.find_last_not_of(". \n");
     if (a == std::string::npos) continue;
-    w.text = w.text.substr(a, b - a + 1);
+    w.text = known_words.meant(w.text.substr(a, b - a + 1));
     if (!out.empty() && !finished(out.back().text) && w.start - out.back().end < 0.8 && letters(out.back().text) + letters(w.text) < 60) {
       out.back().text += w.text; out.back().end = w.end;
     } else out.push_back(w);
@@ -86,14 +138,9 @@ static std::vector<Line> sentences(const std::vector<Line> &all, bool music) {
   return good;
 }
 
-// Names and set phrases the translator gets wrong, measured with accuracy/words.py. Only words that cannot be part of another one.
-static const char *NAMES[][2] = {{"銭形平次", "Zenigata Heiji"}, {"昌幸", "Masayuki"}, {"真田丸", "Sanada Maru"}, {"御用だ", "You are under arrest"}, {"岡っ引き", "detective"}, {"下手人", "culprit"}};
-static std::string named(std::string s) {
-  for (auto &n : NAMES) for (size_t i = 0; (i = s.find(n[0], i)) != std::string::npos; i += strlen(n[1])) {
-    std::string w = n[1]; if (i) w = " " + w; if (i + strlen(n[0]) < s.size()) w += " ";
-    s.replace(i, strlen(n[0]), w);
-  }
-  return s;
+// Long explanations in brackets do not belong in a subtitle.
+static void brief(std::string &s) {
+  for (size_t a = 0; (a = s.find(" (", a)) != std::string::npos;) { size_t b = s.find(')', a); if (b == std::string::npos) return; if (b - a > 50) s.erase(a, b - a + 1); else a = b; }
 }
 // "i'm" and "i " in the middle of a line
 static void capital(std::string &s) {
@@ -121,7 +168,7 @@ struct Translator {
   }
   std::string english(const std::string &text) {
     auto it = known.find(text); if (it != known.end()) return it->second;
-    std::string in = "<|startoftext|><|im_start|>system\nTranslate to English.<|im_end|>\n<|im_start|>user\n" + named(text) + "<|im_end|>\n<|im_start|>assistant\n", out;
+    std::string in = "<|startoftext|><|im_start|>system\nTranslate to English.<|im_end|>\n<|im_start|>user\n" + known_words.named(text) + "<|im_end|>\n<|im_start|>assistant\n", out;
     std::vector<llama_token> t(in.size() + 8);
     int n = llama_tokenize(vocab, in.data(), (int)in.size(), t.data(), (int)t.size(), false, true);
     if (n <= 0 || n > 500) return "";
@@ -138,7 +185,7 @@ struct Translator {
     for (char &c : out) if (c == '\n') c = ' ';
     while (!out.empty() && (out[0] == ' ' || out[0] == '-')) out.erase(0, 1);
     if (!out.empty() && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32;
-    capital(out);
+    brief(out); capital(out);
     if (known.size() > 300) known.clear();
     return known[text] = out;
   }
@@ -171,6 +218,7 @@ int main(int c, char **v) {
   Translator tr;
   if (!tr.open("translate.gguf", threads)) { fprintf(stderr, "the translator could not be loaded\n"); return 1; }
   if (tr.english("今日はとても寒いですね。").find("cold") == std::string::npos) { fprintf(stderr, "the translator gives no sensible answer\n"); return 1; }
+  known_words.read("words.txt"); known_words.read("my-words.txt");
   puts("ready"); fflush(stdout);
   char head[4000];
   if (c > 2 && !strcmp(v[2], "text")) { // for tests: translates lines of text

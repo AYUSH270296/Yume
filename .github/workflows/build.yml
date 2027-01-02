@@ -15,7 +15,7 @@ jobs:
         with: { go-version: stable, cache: false }
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq glslc nsis cmake unzip luajit
-          source scripts/versions.sh && pip install --break-system-packages "ziglang==$ZIG"
+          source scripts/versions.sh && pip install --break-system-packages "ziglang==$ZIG" pillow
       - run: scripts/check-lua.sh
       - run: (cd desktop && go vet . && GOOS=windows go vet . && go test .)
       - run: scripts/build-windows.sh

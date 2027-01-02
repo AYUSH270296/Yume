@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Yume-Setup.exe on Linux (Ubuntu 24.04), including the speech engines.
-# Needs: go, rust (rustup), cmake, glslc, nsis, python3 with ziglang, git, curl, unzip
+# Needs: go, rust (rustup), cmake, glslc, nsis, python3 with ziglang and pillow, git, curl, unzip
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); source "$ROOT/scripts/versions.sh"
 W=${WORK:-$ROOT/work}; OUT=${OUT:-$ROOT/dist}; mkdir -p "$W/zig" "$OUT"; cd "$W"
@@ -38,6 +38,7 @@ WORK="$W" "$ROOT/scripts/japanese-pc.sh" windows "$W/app/Yume/engine/japanese.ex
 
 [ -f "$MPV_WIN" ] || curl -fsSLO "https://github.com/mpv-player/mpv/releases/download/$MPV/$MPV_WIN"
 unzip -qo "$MPV_WIN" mpv.exe -d app/Yume/engine
+python3 "$ROOT/scripts/icon.py" app/Yume/engine/mpv.exe "$ROOT/desktop/packaging/Yume.ico" # the taskbar takes the icon of the program
 (cd "$ROOT/desktop/packaging" && python3 -m ziglang rc /:output-format coff /:target x64 /fo ../yume_windows_amd64.syso yume.rc)
 (cd "$ROOT/desktop" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o "$W/app/Yume/Yume.exe" .)
 rm -f "$ROOT/desktop/yume_windows_amd64.syso"

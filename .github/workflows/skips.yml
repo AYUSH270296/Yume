@@ -17,3 +17,4 @@ jobs:
           for f in ja.tzf silero_vad.onnx; do curl -sfL "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/$f.gz" | gunzip > "work/tiny/$f"; done; mv work/tiny/silero_vad.onnx work/tiny/vad.onnx
           gcc -O2 -Iwork/tinyasr/include accuracy/tinyasr.c work/tinyasr/target/release/libtinyasr.a -lpthread -ldl -lm -o work/tiny/hear
       - run: python3 accuracy/skips.py ${{ inputs.settings }}
+      - run: WORDS=desktop/assets/words.txt python3 accuracy/skips.py ${{ inputs.settings }}

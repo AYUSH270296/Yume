@@ -17,6 +17,13 @@ static double hear(tinyasr_models *m, const float *x, const uint32_t *p, size_t 
   for (size_t i = 0; i < k; i++) {
     tinyasr_file *r = tinyasr_file_new(m, "ja", 0, err, sizeof err);
     if (!r) { fprintf(stderr, "%s\n", err); exit(3); }
+    static char words[65536]; const char *e;
+    if ((e = getenv("WORDS"))) { // a file with the words to expect
+      FILE *f = fopen(e, "rb"); char l[500]; *words = 0;
+      while (f && fgets(l, sizeof l, f)) if (*l != '#' && !strstr(l, " = ") && !strstr(l, " > ")) strncat(words, l, sizeof words - strlen(words) - 1);
+      if (f) fclose(f);
+      tinyasr_file_set_phrases(r, words, 2);
+    }
     tinyasr_file_push(r, x + p[2 * i], p[2 * i + 1] - p[2 * i]);
     while ((w = tinyasr_file_next(r))) strncat(out, w, (1 << 18) - strlen(out) - 1);
     tinyasr_file_finish(r);

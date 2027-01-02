@@ -49,15 +49,14 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [x] Measured: writing down the Japanese first and then translating it is clearly better than Whisper's own translation ([results](accuracy/results.md))
 - [x] Built these two steps into the iPhone app, as the model "Japanese" (TinyASR and a small translator). Waits for a test on a real phone
 - [x] TinyASR skips sentences when it gets several with pauses at once, so Yume gives it one at a time
-- [ ] The same on the computer
+- [x] The same on the computer, automatic when the spoken language is Japanese. First seen working on live television (NHK)
+- [x] A list of words to expect, sound-alikes and names (words.txt), which everybody can add to
 - [ ] Training a model of our own, only if the test shows that nothing existing is good enough
 
 **Ideas for later**
-- [ ] A short list of names and set phrases for the translator (Zenigata Heiji, 御用だ). Measured with accuracy/words.py: replacing the word before translating helps with names and set phrases; for history words the translator is already good, and a word such as 殿 does harm inside 殿下
-- [ ] Capital letters: the translator sometimes writes "i'm"
 - [ ] Let the translator see the lines before, so that it knows who speaks (a man was made to say "I'm a good girl"). Measure it first
 - [ ] Notice text that is part of the picture, and move out of its way
-- [ ] The Yume icon on the player window and in the taskbar, instead of mpv's own
+- [x] The Yume icon on the player window (seen working); in the taskbar since 1.6.1, to be confirmed
 - [ ] The computer makes the subtitles, the phone only plays them
 
 ## What it will probably never be

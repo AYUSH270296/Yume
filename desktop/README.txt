@@ -23,8 +23,9 @@ Speech is recognised on your own computer. Nothing is uploaded.
 Default: any language, translated to English. Shift+A changes language, translation and quality.
 Subtitles are made ahead of the picture, and the picture waits if it gets too close. Press Space to go on
 without waiting. Finished subtitles are remembered, so opening a video again is instant.
-For Japanese there is a quick engine of its own: Shift+A, Quality, Japanese (305 MB). It writes down the Japanese and then
-translates it. When a video is in another language, Whisper takes over.
+For Japanese there is a quick engine of its own (305 MB). Automatic uses it when the spoken language is set to Japanese
+(Shift+A). It writes down the Japanese and then translates it. To teach it names, put a file my-words.txt beside words.txt
+in Yume's folder models/yume-japanese; words.txt explains how. When a video is in another language, Whisper takes over.
 Automatic quality starts with a 252 MB model, checks once how fast your graphics card and processor are,
 and fetches a better 514 MB model in the background if your computer can keep up.
 If a video has its own English subtitles, those are used; press A for AI subtitles instead.

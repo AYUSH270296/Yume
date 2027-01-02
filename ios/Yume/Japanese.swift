@@ -112,6 +112,28 @@ final class Fetch: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
 }
 
 /// A small language model that only translates Japanese into English.
+/// What words.txt says, and my-words.txt in Yume's folder. The computer app uses the same list.
+struct Words: Sendable {
+    private(set) var expect = ""
+    private var heard: [(String, String)] = [], english: [(String, String)] = []
+    static let all: Words = {
+        var w = Words()
+        for u in [Bundle.main.url(forResource: "words", withExtension: "txt"), URL.documentsDirectory.appending(path: "my-words.txt")] {
+            guard let u, let t = try? String(contentsOf: u, encoding: .utf8) else { continue }
+            for raw in t.split(whereSeparator: \.isNewline) {
+                let l = raw.trimmingCharacters(in: .whitespaces)
+                if l.isEmpty || l.hasPrefix("#") { continue }
+                let eq = l.components(separatedBy: " = "), to = l.components(separatedBy: " > ")
+                if eq.count == 2 { w.heard.append((eq[0], eq[1])) } else if to.count == 2 { w.english.append((to[0], to[1])) } else { w.expect += l + "\n" }
+            }
+        }
+        w.english.sort { $0.0.count > $1.0.count }
+        return w
+    }()
+    func meant(_ s: String) -> String { heard.reduce(s) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) } }
+    func named(_ s: String) -> String { english.reduce(s) { $0.contains($1.0) ? $0.replacingOccurrences(of: $1.0, with: " \($1.1) ").trimmingCharacters(in: .whitespaces) : $0 } }
+}
+
 final class Translator {
     private let model: OpaquePointer, vocab: OpaquePointer
     private var context: OpaquePointer
@@ -141,16 +163,10 @@ final class Translator {
         return k > 0 ? Array(t.prefix(Int(k))) : []
     }
 
-    /// Names and set phrases the translator gets wrong, measured with accuracy/words.py. Only words that cannot be part of another one.
-    private static let names = [("銭形平次", "Zenigata Heiji"), ("昌幸", "Masayuki"), ("真田丸", "Sanada Maru"), ("御用だ", "You are under arrest"), ("岡っ引き", "detective"), ("下手人", "culprit")]
-    private static func named(_ s: String) -> String {
-        names.reduce(s) { $0.contains($1.0) ? $0.replacingOccurrences(of: $1.0, with: " \($1.1) ").trimmingCharacters(in: .whitespaces) : $0 }
-    }
-
     func english(_ text: String) -> String {
         let text = String(text.prefix(300))
         if let old = known[text] { return old }
-        var input = tokens("<|startoftext|><|im_start|>system\nTranslate to English.<|im_end|>\n<|im_start|>user\n\(Self.named(text))<|im_end|>\n<|im_start|>assistant\n")
+        var input = tokens("<|startoftext|><|im_start|>system\nTranslate to English.<|im_end|>\n<|im_start|>user\n\(Words.all.named(text))<|im_end|>\n<|im_start|>assistant\n")
         guard !input.isEmpty, input.count < 700 else { return "" }
         llama_memory_clear(llama_get_memory(context), true)
         let most = min(240, 30 + text.count * 3)
@@ -166,6 +182,7 @@ final class Translator {
         var out = String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         while out.hasPrefix("-") || out.hasPrefix(" ") { out.removeFirst() }
         out = out.prefix(1).uppercased() + out.dropFirst()
+        out = out.replacingOccurrences(of: #" \([^)]{50,}\)"#, with: "", options: .regularExpression) // long explanations
         out = out.replacingOccurrences(of: #"(?<![\w.'])i(?=[ ',.!?]|$)"#, with: "I", options: .regularExpression)
         if known.count > 300 { known = [:] }
         known[text] = out
@@ -226,7 +243,7 @@ final class Japanese: Listener, @unchecked Sendable {
     private static func sentences(_ words: [Word], music: Bool) -> [Line] {
         var out: [Line] = []
         for w in words {
-            let t = w.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
+            let t = Words.all.meant(w.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")))
             if t.isEmpty { continue }
             if var l = out.last, let c = l.text.last, !"。！？!?…".contains(c), w.start - l.end < 0.8, l.text.count + t.count < 60 {
                 l.text += t; l.end = w.end; out[out.count - 1] = l
@@ -242,6 +259,7 @@ final class Japanese: Listener, @unchecked Sendable {
         for p in parts where !p.isEmpty {
             guard let f = tinyasr_file_new(ear, "ja", hurry ? 1 : 0, &error, error.count) else { throw Failure(String(cString: error)) }
             defer { tinyasr_file_free(f) }
+            if !Words.all.expect.isEmpty { tinyasr_file_set_phrases(f, Words.all.expect, 2) }
             var json: [String] = []
             x.withUnsafeBufferPointer { b in _ = tinyasr_file_push(f, b.baseAddress! + p.lowerBound, p.count) }
             while let w = tinyasr_file_next(f) { json.append(String(cString: w)) }

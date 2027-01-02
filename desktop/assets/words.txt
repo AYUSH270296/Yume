@@ -1,0 +1,120 @@
+# Words for the Japanese engine. Lines that start with # are ignored.
+#   word            the engine expects it, so it is heard more easily
+#   heard = meant   corrects something that sounds alike; [abc] stands for one of several letters
+#   word > English  how to translate it
+# Your own words go into a file "my-words.txt" beside this one, in the same form.
+
+# the imperial house, shrines and gardens
+御苑
+新宿御苑
+昭憲皇太后
+明治天皇
+明治神宮
+清正井
+菖蒲田
+花菖蒲
+北参道
+南参道
+表参道
+お釣台
+隔雲亭
+大鳥居
+お賽銭
+夫婦円満
+縁結び
+初詣
+大嘗祭
+護園 = 御苑
+魚園 = 御苑
+漁園 = 御苑
+証[券言][後公交皇高工校効][会代太対大退体待][合郷後号語豪護后]?意? = 昭憲皇太后
+ご縁の入り口 = 御苑の入り口
+後円の入り口 = 御苑の入り口
+ごさい線 = 御賽銭
+きよしマサイ = 清正井
+お再選 = お賽銭
+お妻銭 = お賽銭
+
+# history and period drama
+大政奉還
+徳川家康
+徳川慶喜
+徳川吉宗
+徳川光圀
+豊臣秀吉
+織田信長
+明智光秀
+石田三成
+伊達政宗
+武田信玄
+上杉謙信
+真田幸村
+真田信繁
+真田昌幸
+真田丸
+坂本龍馬
+西郷隆盛
+近藤勇
+土方歳三
+沖田総司
+新選組
+関ヶ原
+本能寺
+大坂の陣
+九度山
+蟄居
+切腹
+御家人
+町奉行
+南町奉行
+北町奉行
+大岡越前
+遠山の金さん
+長谷川平蔵
+火付盗賊改方
+鬼平犯科帳
+銭形平次
+水戸黄門
+助さん
+格さん
+暴れん坊将軍
+必殺仕事人
+忠臣蔵
+大石内蔵助
+吉良上野介
+赤穂浪士
+座頭市
+眠狂四郎
+宮本武蔵
+岡っ引き
+下手人
+印籠
+用心棒
+大河ドラマ
+正幸と信繁 = 昌幸と信繁
+正幸と信茂 = 昌幸と信繁
+銭形平治 = 銭形平次
+下手にはあいつ = 下手人はあいつ
+
+# music
+歌謡ポップス
+紅白歌合戦
+中森明菜
+石川さゆり
+美空ひばり
+五木ひろし
+山口百恵
+松田聖子
+いい日旅立ち
+津軽海峡冬景色
+
+# translations
+銭形平次親分 > Boss Zenigata Heiji
+銭形平次 > Zenigata Heiji
+昭憲皇太后 > Empress Shoken
+清正井 > Kiyomasa's Well
+昌幸 > Masayuki
+真田丸 > Sanada Maru
+御用だ > You are under arrest
+岡っ引き > detective
+下手人 > culprit
