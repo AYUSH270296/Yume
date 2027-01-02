@@ -1,0 +1,11 @@
+name: Probe
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: |
+          pip install -q --break-system-packages gdown; gdown -q 1hPHwOkSe2Vnq6hXrhVtzNskJjVMQmvN_ -O pjs.zip; ls -la pjs.zip; unzip -l pjs.zip | grep -v __MACOSX | head -30; mkdir pjs; unzip -qo pjs.zip -d pjs
+          find pjs -name "*.txt" -not -path "*MACOSX*" | head; F=$(find pjs -name "*.txt" -not -path "*MACOSX*" | sort | head -3); for f in $F; do echo "== $f"; head -c 300 "$f"; done
