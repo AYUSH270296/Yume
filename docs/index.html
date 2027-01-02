@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yume ゆめ</title>
+<meta name="description" content="Japanese films, live channels and YouTube, with English subtitles written while you watch. For Windows, Mac and iPhone.">
+<meta property="og:title" content="Yume ゆめ"><meta property="og:description" content="Japanese television, with the subtitles it never had."><meta property="og:image" content="https://ayush270296.github.io/Yume/media/welcome.jpg">
+<meta name="theme-color" content="#cfe0b4"><link rel="icon" href="media/icon.png"><link rel="apple-touch-icon" href="media/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="garden">
+  <video id="welcome" poster="media/welcome.jpg" muted playsinline preload="auto" width="1920" height="1080" aria-label="An old ramen master bows at his stall in a bamboo garden, says irasshaimase, and four wooden boards come down"><source src="media/welcome.mp4" type="video/mp4"></video>
+</header>
+
+<main>
+<section class="first">
+  <p class="name" lang="ja" aria-hidden="true">ゆめ</p>
+  <h1>Japanese television, with the subtitles it never had</h1>
+  <p>Yume listens to a film, a live channel or a YouTube video and writes the English under it while it plays. Nothing you watch leaves your computer.</p>
+  <nav class="boards" aria-label="Download">
+    <a href="#windows"><img src="media/board-1.webp" alt="Windows" width="413" height="1358"></a>
+    <a href="#mac"><img src="media/board-2.webp" alt="Mac" width="413" height="1358"></a>
+    <a href="#iphone"><img src="media/board-3.webp" alt="iPhone" width="413" height="1358"></a>
+  </nav>
+</section>
+
+<section class="dial">
+  <div class="words"><h2>Turn the dial</h2><p>Real lines from Yume's own tests, word for word. One of them is wrong.</p></div>
+  <div class="set" id="set">
+    <div class="glass"><img id="shot" src="media/tv-1.jpg" alt=""><div class="sub" aria-live="polite"><span id="en"></span><span id="ja" lang="ja" hidden></span></div></div>
+    <img class="room" src="media/room.jpg" alt="An old television in a kotatsu room, with the garden in the window" width="1920" height="1080">
+    <button id="next" aria-label="Next channel"></button>
+  </div>
+  <div class="keys"><button id="turn">Next channel</button><button id="show" aria-pressed="false">Show the Japanese <kbd>J</kbd></button><p id="note" aria-live="polite"></p></div>
+</section>
+
+<section class="green">
+  <div class="in">
+    <h2>How good is it?</h2>
+    <dl class="bars" id="bars"></dl>
+    <p>Japanese characters written down correctly, measured on recordings with a known text. Names, slang and mumbling are the hard part, so Yume has a word list that grows with the mistakes people report.</p>
+  </div>
+</section>
+
+<section class="house">
+  <figure><img src="media/stage.jpg" alt="The master kneels on a small stage in front of a gold screen, with a fan and a fox mask" width="1440" height="900" loading="lazy"><figcaption><h2>By night he tells stories</h2>Samurai films and rakugo open on his stage.</figcaption></figure>
+  <figure><video id="lady" poster="media/lady.jpg" muted loop playsinline preload="none" width="1600" height="900" aria-label="A lady with a red fan winks, laughs and says: Enjoy!"><source src="media/lady.mp4" type="video/mp4"></video><figcaption><h2>She reads titles</h2>A spicy one gets a wink. Relatives visiting? She can be sent home in the settings.</figcaption></figure>
+</section>
+
+<section class="facts">
+  <h2>Small things that took long</h2>
+  <ul>
+    <li>A live channel never stops to wait for its subtitles.</li>
+    <li>4:3 programmes play on the old television. Everything else fills the screen.</li>
+    <li>Black bars baked into old uploads are found and cut off.</li>
+    <li>If a film brings English subtitles, Yume uses those and rests.</li>
+    <li>Finished subtitles are kept, and can be saved as an .srt file.</li>
+    <li>On battery it turns itself down before the fan turns up.</li>
+  </ul>
+</section>
+
+<section class="get" id="get">
+  <h2>Take it home</h2>
+  <div class="ways">
+    <article id="windows"><h3><span lang="ja">窓</span> Windows 10 and 11</h3><a class="load" href="https://github.com/AYUSH270296/Yume/raw/refs/heads/windows-build/Yume-Setup.exe">Yume-Setup.exe</a><p>Windows doesn't know Yume yet and shows a blue warning. Choose “More info”, then “Run anyway”.</p></article>
+    <article id="mac"><h3><span lang="ja">林檎</span> Intel Mac, macOS 15 or newer</h3><a class="load" href="https://github.com/AYUSH270296/Yume/raw/refs/heads/mac-build/Yume-Mac-Intel.dmg">Yume-Mac-Intel.dmg</a><p>Drag Yume to Applications, then run this once in Terminal, because the app has no paid Apple certificate:</p><pre><code>xattr -dr com.apple.quarantine /Applications/Yume.app</code></pre></article>
+    <article id="iphone"><h3><span lang="ja">電話</span> iPhone, iOS 18 or newer</h3><a class="load" href="https://github.com/AYUSH270296/Yume/raw/refs/heads/iphone-build/Yume.ipa">Yume.ipa</a><p>It isn't in the App Store. Install it with AltStore, SideStore or Sideloadly and your own Apple ID.</p></article>
+  </div>
+  <p>The first time, Yume fetches a listening engine of 78 MB to 1.1 GB, depending on the computer. After that it also works without the internet.</p>
+</section>
+</main>
+
+<footer>
+  <p><a href="https://github.com/AYUSH270296/Yume">Source on GitHub</a>, GPL 3.0. Made with Claude.</p>
+  <p>Yume stands on mpv, whisper.cpp, TinyASR, llama.cpp, LFM2, yt-dlp and WhisperKit. Brush name painted along strokes from <a href="https://kanjivg.tagaini.net">KanjiVG</a> (CC BY-SA 3.0).</p>
+</footer>
+<script src="page.js"></script>
+</body>
+</html>
