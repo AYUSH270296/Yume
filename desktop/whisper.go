@@ -237,7 +237,9 @@ func (a *App) startBest(ctx context.Context, model string) (*Whisper, error) {
 func (a *App) modelFor(network bool) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.cfg.Model == japaneseModel && !a.foreign && (a.cfg.Lang == "auto" || a.cfg.Lang == "ja") && a.japaneseExe() != "" {
+	// The Japanese engine is the automatic choice, too, once the spoken language is set to Japanese.
+	wanted := a.cfg.Model == japaneseModel && (a.cfg.Lang == "auto" || a.cfg.Lang == "ja") || a.cfg.Model == "auto" && a.cfg.Lang == "ja"
+	if wanted && !a.foreign && a.japaneseExe() != "" {
 		return japaneseModel
 	}
 	if a.cfg.Model != "auto" && a.cfg.Model != japaneseModel {

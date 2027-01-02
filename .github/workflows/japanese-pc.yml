@@ -27,4 +27,4 @@ jobs:
       - run: |
           python3 -m venv venv && venv/bin/pip install -q pyopenjtalk-plus numpy && venv/bin/python scripts/speak.py .
           scripts/japanese-pc.sh x86_64 "$PWD/japanese"
-          python3 scripts/try-japanese.py ./japanese models speech.wav speech-band.wav
+          python3 scripts/try-japanese.py ./japanese models speech.wav speech-band.wav && python3 scripts/try-text.py ./japanese models

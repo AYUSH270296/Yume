@@ -141,10 +141,16 @@ final class Translator {
         return k > 0 ? Array(t.prefix(Int(k))) : []
     }
 
+    /// Names and set phrases the translator gets wrong, measured with accuracy/words.py. Only words that cannot be part of another one.
+    private static let names = [("銭形平次", "Zenigata Heiji"), ("昌幸", "Masayuki"), ("真田丸", "Sanada Maru"), ("御用だ", "You are under arrest"), ("岡っ引き", "detective"), ("下手人", "culprit")]
+    private static func named(_ s: String) -> String {
+        names.reduce(s) { $0.contains($1.0) ? $0.replacingOccurrences(of: $1.0, with: " \($1.1) ").trimmingCharacters(in: .whitespaces) : $0 }
+    }
+
     func english(_ text: String) -> String {
         let text = String(text.prefix(300))
         if let old = known[text] { return old }
-        var input = tokens("<|startoftext|><|im_start|>system\nTranslate to English.<|im_end|>\n<|im_start|>user\n\(text)<|im_end|>\n<|im_start|>assistant\n")
+        var input = tokens("<|startoftext|><|im_start|>system\nTranslate to English.<|im_end|>\n<|im_start|>user\n\(Self.named(text))<|im_end|>\n<|im_start|>assistant\n")
         guard !input.isEmpty, input.count < 700 else { return "" }
         llama_memory_clear(llama_get_memory(context), true)
         let most = min(240, 30 + text.count * 3)
@@ -160,6 +166,7 @@ final class Translator {
         var out = String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         while out.hasPrefix("-") || out.hasPrefix(" ") { out.removeFirst() }
         out = out.prefix(1).uppercased() + out.dropFirst()
+        out = out.replacingOccurrences(of: #"(?<![\w.'])i(?=[ ',.!?]|$)"#, with: "I", options: .regularExpression)
         if known.count > 300 { known = [:] }
         known[text] = out
         return out

@@ -357,7 +357,7 @@ func (a *App) engineLoop() {
 			ahead := a.track.next(pos)
 			fresh := len(a.track.done) == 0
 			a.mu.Unlock()
-			better = fresh || ahead-pos > 75 || (dur > 0 && ahead > dur-1)
+			better = fresh || ahead-pos > 75 || (dur > 0 && ahead > dur-1) || model == japaneseModel // that one starts in a second
 			if !better {
 				model = loaded
 			}

@@ -86,6 +86,24 @@ static std::vector<Line> sentences(const std::vector<Line> &all, bool music) {
   return good;
 }
 
+// Names and set phrases the translator gets wrong, measured with accuracy/words.py. Only words that cannot be part of another one.
+static const char *NAMES[][2] = {{"銭形平次", "Zenigata Heiji"}, {"昌幸", "Masayuki"}, {"真田丸", "Sanada Maru"}, {"御用だ", "You are under arrest"}, {"岡っ引き", "detective"}, {"下手人", "culprit"}};
+static std::string named(std::string s) {
+  for (auto &n : NAMES) for (size_t i = 0; (i = s.find(n[0], i)) != std::string::npos; i += strlen(n[1])) {
+    std::string w = n[1]; if (i) w = " " + w; if (i + strlen(n[0]) < s.size()) w += " ";
+    s.replace(i, strlen(n[0]), w);
+  }
+  return s;
+}
+// "i'm" and "i " in the middle of a line
+static void capital(std::string &s) {
+  for (size_t i = 0; i < s.size(); i++) {
+    bool before = i == 0 || s[i - 1] == ' ' || s[i - 1] == '"' || s[i - 1] == '-', after = i + 1 == s.size() || strchr(" ',.!?", s[i + 1]);
+    if (s[i] == 'i' && before && after && s.compare(i, 4, "i.e.")) s[i] = 'I';
+    if (i > 1 && s[i - 1] == ' ' && strchr(".!?", s[i - 2]) && s[i] >= 'a' && s[i] <= 'z' && !(i > 2 && s[i - 3] == '.')) s[i] -= 32;
+  }
+}
+
 struct Translator {
   llama_model *model = nullptr; llama_context *ctx = nullptr; const llama_vocab *vocab = nullptr; llama_sampler *sampler = nullptr;
   std::unordered_map<std::string, std::string> known; // what was translated a moment ago, for choruses
@@ -103,7 +121,7 @@ struct Translator {
   }
   std::string english(const std::string &text) {
     auto it = known.find(text); if (it != known.end()) return it->second;
-    std::string in = "<|startoftext|><|im_start|>system\nTranslate to English.<|im_end|>\n<|im_start|>user\n" + text + "<|im_end|>\n<|im_start|>assistant\n", out;
+    std::string in = "<|startoftext|><|im_start|>system\nTranslate to English.<|im_end|>\n<|im_start|>user\n" + named(text) + "<|im_end|>\n<|im_start|>assistant\n", out;
     std::vector<llama_token> t(in.size() + 8);
     int n = llama_tokenize(vocab, in.data(), (int)in.size(), t.data(), (int)t.size(), false, true);
     if (n <= 0 || n > 500) return "";
@@ -120,6 +138,7 @@ struct Translator {
     for (char &c : out) if (c == '\n') c = ' ';
     while (!out.empty() && (out[0] == ' ' || out[0] == '-')) out.erase(0, 1);
     if (!out.empty() && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32;
+    capital(out);
     if (known.size() > 300) known.clear();
     return known[text] = out;
   }
@@ -153,7 +172,11 @@ int main(int c, char **v) {
   if (!tr.open("translate.gguf", threads)) { fprintf(stderr, "the translator could not be loaded\n"); return 1; }
   if (tr.english("今日はとても寒いですね。").find("cold") == std::string::npos) { fprintf(stderr, "the translator gives no sensible answer\n"); return 1; }
   puts("ready"); fflush(stdout);
-  char head[200];
+  char head[4000];
+  if (c > 2 && !strcmp(v[2], "text")) { // for tests: translates lines of text
+    while (fgets(head, sizeof head, stdin)) { head[strcspn(head, "\r\n")] = 0; printf("%s\n", tr.english(head).c_str()); fflush(stdout); }
+    return 0;
+  }
   while (fgets(head, sizeof head, stdin)) {
     unsigned n = 0; int music = 0, translate = 1, detect = 0;
     if (sscanf(head, "%u %d %d %d", &n, &music, &translate, &detect) != 4 || n > 16000u * 120) return 2;
