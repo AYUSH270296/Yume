@@ -62,7 +62,7 @@ impl App {
         let s = self.screen();
         let bars = self.shape.ml + self.shape.mr + self.shape.mt + self.shape.mb > 3.;
         let (w, h) = self.size();
-        if s == Screen::None && bars && !self.room && self.glows() {
+        if s == Screen::None && bars && !self.settled() && self.glows() {
             let (canvas, small, soft) = (self.canvas, self.small, self.soft);
             let v = self.video_part();
             if let Some(g) = self.gpu.as_mut() { g.onto(Some(small)); g.draw(&Quad { at: [0., 0., 96., 54.], part: v, a: [v[2] / 384., v[3] / 216., 0., 0.], kind: 6, tex: [canvas, 0, 0, 0], ..Default::default() });

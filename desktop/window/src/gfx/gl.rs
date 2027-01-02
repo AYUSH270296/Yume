@@ -116,6 +116,7 @@ impl Gpu {
             self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(f));
             self.gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, self.pics[t].as_ref().map(|p| p.id), 0);
             self.pics[t].as_mut().unwrap().fbo = Some(f);
+            self.gl.disable(glow::SCISSOR_TEST); self.gl.clear_color(0., 0., 0., 0.); self.gl.clear(glow::COLOR_BUFFER_BIT); // new memory holds noise
         }
         t
     }
