@@ -25,8 +25,8 @@ shot() { # also a small preview in the build log, for people who cannot download
   sips -s format jpeg -s formatOptions 55 -Z 700 "$OUT/$1.png" --out "$W/$1.jpg" >/dev/null; echo "PREVIEW $1 $(base64 -i "$W/$1.jpg" | tr -d '\n')"
 }
 if [ $PART = look ]; then # upright and sideways, until the boards must be there
-  xcrun simctl launch "$ID" $APP; for i in 1 2 3 4 5 6; do sleep 2; shot "upright$i"; done; sleep 20; shot upright-end
-  xcrun simctl launch --terminate-running-process "$ID" $APP -landscape; sleep 25; shot sideways
+  xcrun simctl launch "$ID" $APP -landscape; for i in $(seq 1 60); do grep -q "Yume" "$DOCS/log.txt" 2>/dev/null && break; sleep 3; done; sleep 25; shot sideways # the very first start is slow
+  xcrun simctl launch --terminate-running-process "$ID" $APP; for i in 1 2 3 4 5 6; do sleep 1; shot "upright$i"; done; sleep 25; shot upright-end
   xcrun simctl launch --terminate-running-process "$ID" $APP -demo old.mp4; sleep 30; shot room-upright
   xcrun simctl launch --terminate-running-process "$ID" $APP -demo old.mp4 -landscape; sleep 30; shot room-sideways
   xcrun simctl launch --terminate-running-process "$ID" $APP -demo bars.mp4 -landscape; sleep 40; shot bars-sideways; cat "$DOCS/log.txt" || true; exit 0
