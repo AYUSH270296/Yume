@@ -37,6 +37,8 @@ enum Board: Int, CaseIterable {
     case video, channels, link, subtitles
     var name: String { ["Open a video", "Live TV and channels", "YouTube or web link", "Subtitles and more"][rawValue] }
     private static let all = UIImage(named: "plaques.webp")?.cgImage
+    /// Width by height of the wood alone.
+    static let slim: CGFloat = all.map { CGFloat($0.width) / 4 * 0.890 / (CGFloat($0.height) / 2 * 0.768) } ?? 0.35
     /// With its cord, or only the wood.
     func picture(cord: Bool) -> Image {
         guard let a = Board.all else { return Image(uiImage: UIImage()) }
@@ -117,7 +119,7 @@ struct GardenView: View {
         let head = y0 + 765 * k, top = max(g.safeAreaInsets.top, 20) + 12 * k // the name has the room above his head
         let nameHeight = min(483 * k, (head - top) * 0.86)
         let low = max(g.safeAreaInsets.bottom, 14)
-        let bh = min(392 * k, s.height - (y0 + 1300 * k) - low - 8), bw = 182 * k
+        let bh = min(186 * k / Board.slim, s.height - (y0 + 1300 * k) - low - 8), bw = bh * Board.slim // never stretched
         return ZStack(alignment: .topLeading) {
             Look.garden.resizable().scaledToFill().frame(width: s.width, height: s.height, alignment: .init(horizontal: .center, vertical: .center)).offset(x: -s.height * 1.6 * 0.10 * 0.8).frame(width: s.width, height: s.height).clipped()
                 .accessibilityHidden(true)
