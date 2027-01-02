@@ -1,0 +1,19 @@
+name: Skipped sentences
+# Tries ways of cutting the sound for TinyASR, which skips sentences when it gets several at once.
+on:
+  workflow_dispatch:
+    inputs: { settings: { description: "See accuracy/skips.py", default: "- 0.1,0.05 0,0 0.1,0.05@0.3,0.2,0.4,12,0 0.1,0.05@0.3,0.2,0.8,12,0 0.1,0.05@0.3,0.2,0.4,12,2 0,0@0.3,0.2,0.4,10,1 0,0@0.3,0.2,0.4,10,2 0,0@0.3,0.2,0.4,10,2,1.1" } }
+permissions: { contents: read }
+jobs:
+  skips:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-numpy python3-soundfile
+          source scripts/versions.sh && mkdir -p work/tiny && git clone -q --filter=blob:none --sparse https://github.com/dkaraush/tinyasr.git work/tinyasr
+          cd work/tinyasr && git sparse-checkout set src include && git checkout -q "$TINYASR" && git apply ../../scripts/tinyasr.patch && cargo build -q --release --features c-api && cd ../..
+          for f in ja.tzf silero_vad.onnx; do curl -sfL "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/$f.gz" | gunzip > "work/tiny/$f"; done; mv work/tiny/silero_vad.onnx work/tiny/vad.onnx
+          gcc -O2 -Iwork/tinyasr/include accuracy/tinyasr.c work/tinyasr/target/release/libtinyasr.a -lpthread -ldl -lm -o work/tiny/hear
+      - run: python3 accuracy/skips.py ${{ inputs.settings }}

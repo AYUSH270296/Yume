@@ -12,7 +12,7 @@ struct ModelChoice: Identifiable, Equatable {
     var isJapanese: Bool { id == "yume-japanese" }
 
     static let all = [
-        ModelChoice(id: "yume-japanese", name: "Japanese", note: "New. Quick and cool, as accurate as Best, and it hears songs. For Japanese only.", megabytes: 305, rank: 4),
+        ModelChoice(id: "yume-japanese", name: "Japanese", note: "New. Quick and cool, and about as accurate as Best. Understands only Japanese; for other languages Yume uses Balanced or Best, if you have them.", megabytes: 305, rank: 4),
         ModelChoice(id: "openai_whisper-base", name: "Light", note: "For older iPhones. Rough translations.", megabytes: 150, rank: 0),
         ModelChoice(id: "openai_whisper-small_216MB", name: "Balanced", note: "Quick and cool. Gets the gist.", megabytes: 216, rank: 1),
         ModelChoice(id: "openai_whisper-large-v3_947MB", name: "Best", note: "The most accurate. Recommended for iPhone 14 and newer.", megabytes: 947, rank: 3),

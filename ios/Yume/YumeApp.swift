@@ -215,7 +215,7 @@ struct ModelsView: View {
                         .swipeActions { if models.here.contains(m.id) { Button("Delete", role: .destructive) { models.remove(m) } } }
                     }
                 } header: { Text("Speech model") } footer: {
-                    Text("The larger models also download Balanced (216 MB), which gives quick subtitles after a jump. Models come from Hugging Face. Speech is recognised on this phone and never sent anywhere.")
+                    Text("Best also downloads Balanced (216 MB), which gives quick subtitles after a jump. Models come from Hugging Face and GitHub. Japanese is TinyASR by Telegram with LFM2 by Liquid AI, under the LFM Open License; the others are Whisper by OpenAI. Speech is recognised on this phone and never sent anywhere.")
                 }
                 if let l = models.loading { Section { HStack { ProgressView(); Text("Preparing \(l). The first time takes a few minutes; you can already watch.") } } }
                 if let p = models.problem { Section { Text(p).foregroundStyle(.orange) } }

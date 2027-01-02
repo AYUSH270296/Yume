@@ -54,32 +54,33 @@ def prepare():
         items += [dict(file=f"{i:03}-{k}.wav", kind=k, japanese=r[2], english=english[r[0]]) for k in ("clean", "fast", "loud")]
     return items
 
-model, task, out = sys.argv[1:]
-items = prepare()
-if model == "tinyasr": # github.com/dkaraush/tinyasr, built by the workflow
+if __name__ == "__main__":
+    model, task, out = sys.argv[1:]
+    items = prepare()
+    if model == "tinyasr": # github.com/dkaraush/tinyasr, built by the workflow
+        began = time.time()
+        lines = subprocess.run(["work/tiny/hear", "work/tiny/ja.tzf", "work/tiny/vad.onnx", "4"] + [str(work / i["file"]) for i in items], check=True, capture_output=True, text=True).stdout.splitlines()
+        seconds, read = time.time() - began, json.JSONDecoder()
+        for i, l in zip(items, lines, strict=True):
+            part, at, words = l.split("\t")[1], 0, []
+            while at < len(part): w, at = read.raw_decode(part, at); words += w
+            i["heard"] = "".join(w["text"] for w in words).strip()
+        json.dump(dict(model=model, task=task, seconds=seconds / len(items), items=items), open(out, "w"), ensure_ascii=False)
+        print(model, f"{seconds / len(items):.2f} s per sentence, {sum(not i['heard'] for i in items)} empty")
+        for i in items[:6]: print(i["kind"], "|", i["heard"], "|", i["japanese"])
+        sys.exit()
+    if ":" in model:
+        repo, part = model.split(":")
+        files = [f["rfilename"] for f in json.load(urllib.request.urlopen(f"{HF}/api/models/{repo}"))["siblings"] if f["rfilename"].endswith(".bin")]
+        print("files:", files)
+        file = min((f for f in files if part.lower() in f.lower()), key=len)
+        path = get(f"{HF}/{repo}/resolve/main/{file}", file.replace("/", "-")); model = file.split("/")[-1]
+    else: path = get(f"{HF}/ggerganov/whisper.cpp/resolve/main/{model}", model)
     began = time.time()
-    lines = subprocess.run(["work/tiny/hear", "work/tiny/ja.tzf", "work/tiny/vad.onnx", "4"] + [str(work / i["file"]) for i in items], check=True, capture_output=True, text=True).stdout.splitlines()
-    seconds, read = time.time() - began, json.JSONDecoder()
-    for i, l in zip(items, lines, strict=True):
-        part, at, words = l.split("\t")[1], 0, []
-        while at < len(part): w, at = read.raw_decode(part, at); words += w
-        i["heard"] = "".join(w["text"] for w in words).strip()
+    subprocess.run(["work/whisper.cpp/build/bin/whisper-cli", "-m", str(path), "-l", "ja", "-t", "4", "-bs", "1", "-bo", "1", "-nt", "-np", "-otxt"]
+                   + (["-tr"] if task == "translate" else []) + [str(work / i["file"]) for i in items], check=True, stdout=subprocess.DEVNULL)
+    seconds = time.time() - began
+    for i in items: i["heard"] = " ".join((work / (i["file"] + ".txt")).read_text(encoding="utf-8").split())
     json.dump(dict(model=model, task=task, seconds=seconds / len(items), items=items), open(out, "w"), ensure_ascii=False)
-    print(model, f"{seconds / len(items):.2f} s per sentence, {sum(not i['heard'] for i in items)} empty")
-    for i in items[:6]: print(i["kind"], "|", i["heard"], "|", i["japanese"])
-    sys.exit()
-if ":" in model:
-    repo, part = model.split(":")
-    files = [f["rfilename"] for f in json.load(urllib.request.urlopen(f"{HF}/api/models/{repo}"))["siblings"] if f["rfilename"].endswith(".bin")]
-    print("files:", files)
-    file = min((f for f in files if part.lower() in f.lower()), key=len)
-    path = get(f"{HF}/{repo}/resolve/main/{file}", file.replace("/", "-")); model = file.split("/")[-1]
-else: path = get(f"{HF}/ggerganov/whisper.cpp/resolve/main/{model}", model)
-began = time.time()
-subprocess.run(["work/whisper.cpp/build/bin/whisper-cli", "-m", str(path), "-l", "ja", "-t", "4", "-bs", "1", "-bo", "1", "-nt", "-np", "-otxt"]
-               + (["-tr"] if task == "translate" else []) + [str(work / i["file"]) for i in items], check=True, stdout=subprocess.DEVNULL)
-seconds = time.time() - began
-for i in items: i["heard"] = " ".join((work / (i["file"] + ".txt")).read_text(encoding="utf-8").split())
-json.dump(dict(model=model, task=task, seconds=seconds / len(items), items=items), open(out, "w"), ensure_ascii=False)
-print(model, task, f"{seconds / len(items):.1f} s per sentence")
-for i in items[:3]: print(i["kind"], "|", i["heard"], "|", i["english"])
+    print(model, task, f"{seconds / len(items):.1f} s per sentence")
+    for i in items[:3]: print(i["kind"], "|", i["heard"], "|", i["english"])

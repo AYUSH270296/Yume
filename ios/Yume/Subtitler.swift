@@ -185,6 +185,7 @@ final class Subtitler: ObservableObject {
     private var working = false         // in a burst, rather than resting
     private var bufferEnd = 0.0, bufferComplete = false
     private var madeWith = 0
+    private var deaf = false            // the Japanese engine met another language, and there is no other model
     private var active = true
     private var ownChecked = false
 
@@ -205,7 +206,7 @@ final class Subtitler: ObservableObject {
         stop()
         self.item = item
         patience = true; heard = nil; votes = [:]; holds = 0; longest = 28; flowing = false; late = ""; before = 0; listening = nil; working = false; bufferEnd = 0; bufferComplete = false; ownChecked = false
-        track = Track(); madeWith = 0
+        track = Track(); madeWith = 0; deaf = false
         recall()
         done = track.done
         Task { await models.load() }
@@ -398,21 +399,22 @@ final class Subtitler: ObservableObject {
     private func recognise(_ x: [Float], _ first: any Listener, hurry: Bool, lead: Double) async throws -> ([Cue], Bool) {
         guard let (loud, music) = await Self.prepare(x) else { return ([], true) }
         var e = first
-        // Whoever chose the Japanese engine watches Japanese. Another language has to be quite certain.
-        if e.choice.isJapanese, votes.isEmpty { votes["ja"] = 1.2 }
+        // Whoever chose the Japanese engine mostly watches Japanese. Another language has to be quite certain.
+        if e.choice.isJapanese, votes.isEmpty { votes["ja"] = 0.85 }
         var said = language == "auto" ? heard : language
         // A video with several sound tracks usually says which language each one is.
         if said == nil, let tag = player.audioTracks.first(where: \.selected)?.lang, !tag.isEmpty,
            let code = Locale.Language(identifier: tag).languageCode?.identifier(.alpha2), Languages.common.contains(code) { said = code }
         if said == nil, let guess = await e.language(of: loud) {
             // One guess over music can be wrong, so the language is settled only after enough evidence.
-            votes[guess.code, default: 0] += guess.sure
+            votes[guess.code, default: 0] += e.choice.isJapanese && music ? guess.sure * 0.4 : guess.sure
             let best = votes.max { $0.value < $1.value }
-            if let best, best.value > (e.choice.isJapanese ? 2 : 1.4) { heard = best.key; Log.write("language: \(best.key)") }
+            if let best, best.value > (e.choice.isJapanese ? 1.6 : 1.4) { heard = best.key; Log.write("language: \(best.key)") }
             said = best?.key ?? guess.code
         }
         if e.choice.isJapanese, let said, said != "ja" {
             guard models.needOther() else {
+                deaf = true
                 note = "This is not Japanese. Choose Balanced or Best for it, under Models."
                 return ([], true)
             }
@@ -443,6 +445,7 @@ final class Subtitler: ObservableObject {
 
     /// Once the better model is ready, it takes over a minute ahead, where nobody notices.
     private func upgrade() {
+        if deaf, let m = models.main, !m.choice.isJapanese { deaf = false; note = nil; madeWith = m.choice.rank; track.cut(0); done = track.done }
         guard let main = models.main, main.choice.rank > madeWith, madeWith > 0 || !track.done.isEmpty else { return }
         madeWith = main.choice.rank
         track.cut(player.time + 60)
