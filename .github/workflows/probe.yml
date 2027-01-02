@@ -4,8 +4,12 @@ permissions: { contents: read }
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - run: |
-          pip install -q --break-system-packages gdown; gdown -q 1hPHwOkSe2Vnq6hXrhVtzNskJjVMQmvN_ -O pjs.zip; ls -la pjs.zip; unzip -l pjs.zip | grep -v __MACOSX | head -30; mkdir pjs; unzip -qo pjs.zip -d pjs
-          find pjs -name "*.txt" -not -path "*MACOSX*" | head; F=$(find pjs -name "*.txt" -not -path "*MACOSX*" | sort | head -3); for f in $F; do echo "== $f"; head -c 300 "$f"; done
+          echo PROBE
+          curl -sL -m 200 -o pjs.zip "https://drive.usercontent.google.com/download?id=1hPHwOkSe2Vnq6hXrhVtzNskJjVMQmvN_&export=download&confirm=t" || true; ls -la pjs.zip; file pjs.zip
+          if unzip -tq pjs.zip >/dev/null 2>&1; then mkdir pjs; unzip -qo pjs.zip -d pjs; find pjs -not -path "*MACOSX*" | sort | head -25; for f in $(find pjs -name "*.txt" -not -path "*MACOSX*" | sort | head -3); do echo "== $f"; head -c 300 "$f"; done; else head -c 300 pjs.zip; fi
+          for u in https://ss-takashi.sakura.ne.jp/corpus/jsut-song_ver1.zip http://ss-takashi.sakura.ne.jp/corpus/jsut-song_ver1.zip https://ss-takashi.jp/corpus/jsut-song_ver1.zip; do curl -sL -m 200 -o jsut.zip "$u" && file jsut.zip | grep -q Zip && break; done; file jsut.zip; unzip -l jsut.zip | head -45
+          curl -sL -m 60 -o lab.zip https://ss-takashi.jp/corpus/jsut-song_label.zip || curl -sL -m 60 -o lab.zip https://ss-takashi.sakura.ne.jp/corpus/jsut-song_label.zip; file lab.zip; unzip -l lab.zip | head -12
+          echo DONE
