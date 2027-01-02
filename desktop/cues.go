@@ -275,9 +275,11 @@ func unloop(s string) string {
 	return strings.Trim(strings.Join(words, " "), ", ")
 }
 
+var brokenWord = regexp.MustCompile(`(\pL) -(\pL)`)
+
 func cleanText(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	switch strings.ToLower(strings.Trim(s, " .!。！")) { // invented by the engine over music, never really said
+	s = brokenWord.ReplaceAllString(strings.Join(strings.Fields(s), " "), "$1-$2") // come -from-behind
+	switch strings.ToLower(strings.Trim(s, " .!。！")) {                             // invented by the engine over music, never really said
 	case "thank you for watching", "thanks for watching", "please subscribe", "please subscribe to my channel", "ご視聴ありがとうございました", "チャンネル登録お願いします", "subtitles by the amara.org community":
 		return ""
 	}

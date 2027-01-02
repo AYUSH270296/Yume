@@ -168,7 +168,7 @@ local frame_mode = mp.get_opt("yume-frame") or "auto"
 -- The room is a small program for the graphics card (room.glsl), so controls and menus stay in front.
 local room, room_shape = false, 0
 local look = { -- subtitles sit inside the television
-    { "keepaspect", "no" }, { "sub-pos", "69" }, { "sub-scale", "0.74" }, { "sub-margin-x", "330" }, { "sub-ass-override", "force" },
+    { "keepaspect", "no" }, { "sub-pos", "69" }, { "sub-scale", "0.74" }, { "sub-margin-x", "285" }, { "sub-ass-override", "force" },
 }
 -- Some videos have subtitles in the picture itself. Yume's can move to the top, so that both can be read.
 local at_top = mp.get_opt("yume-top") == "yes"

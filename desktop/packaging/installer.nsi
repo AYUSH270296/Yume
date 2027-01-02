@@ -8,10 +8,10 @@ InstallDir "$LOCALAPPDATA\Programs\Yume"
 InstallDirRegKey HKCU "Software\Yume" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "1.6.1.0"
+VIProductVersion "1.6.2.0"
 VIAddVersionKey "ProductName" "Yume"
 VIAddVersionKey "FileDescription" "Yume installer"
-VIAddVersionKey "FileVersion" "1.6.1"
+VIAddVersionKey "FileVersion" "1.6.2"
 VIAddVersionKey "LegalCopyright" "See the licenses folder"
 !define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\Yume"
 !define MUI_ICON "Yume.ico"
@@ -58,7 +58,7 @@ Section "Yume" Main
   WriteRegStr HKCU "Software\Classes\Applications\Yume.exe" "FriendlyAppName" "Yume"
   WriteRegStr HKCU "Software\Classes\Applications\Yume.exe\shell\open\command" "" '"$INSTDIR\Yume.exe" "%1"'
   WriteRegStr HKCU "${UN}" "DisplayName" "Yume"
-  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.6.1"
+  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.6.2"
   WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\Yume.exe"
   WriteRegStr HKCU "${UN}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

@@ -121,3 +121,9 @@ func TestBoth(t *testing.T) {
 		t.Errorf("wrong pair:\n%s", s)
 	}
 }
+
+func TestBrokenWord(t *testing.T) {
+	if s := cleanText("Isn't it a come -from-behind win?! Yes - it is."); s != "Isn't it a come-from-behind win?! Yes - it is." {
+		t.Error(s)
+	}
+}

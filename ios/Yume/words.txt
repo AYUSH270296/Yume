@@ -135,3 +135,26 @@
 (消費税|税率)([0-9]+)[Kk] = $1$2%
 ([1-9][0-9]|100)(-|ー|点)0(?![0-9]) = $1%
 ([0-9])パーセント = $1%
+
+# baseball, as in the dramas of the eighties
+長嶋
+長嶋茂雄
+王貞治
+江川
+原辰徳
+落合
+清原
+女監督
+甲子園
+逆転サヨナラホームラン
+掛け?布団 = 布団
+(大|おう|王)(か|と|や)(長嶋|長島|流島) = 王貞治$2長嶋茂雄
+^カットバス([。!！]|$) = かっ飛ばせ$1
+オーナー健康診? = オーナー兼コーチ
+王貞治 > Sadaharu Oh
+長嶋茂雄 > Shigeo Nagashima
+長嶋 > Nagashima
+原辰徳 > Tatsunori Hara
+掛布 > Kakefu
+女監督 > female manager
+かっ飛ばせ > Hit it out of the park
