@@ -1,16 +1,18 @@
-name: Place the Mac app for direct download
-# Files of a run can only be downloaded by people signed in to GitHub. This puts the Intel Mac app in the branch mac-build.
+name: Place the computer apps for direct download
+# Files of a run can only be downloaded by people signed in to GitHub. This puts the Intel Mac app in the branch mac-build
+# and the Windows installer in the branch windows-build.
 on:
   workflow_dispatch:
-    inputs: { run: { description: "The run that built it", required: true } }
+    inputs: { run: { description: "The run that built them", required: true } }
 permissions: { contents: write, actions: read }
 jobs:
   place:
     runs-on: ubuntu-24.04
-    env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}" }
+    strategy: { matrix: { include: [{ name: Yume-Mac-x86_64, branch: mac-build }, { name: Yume-Windows, branch: windows-build }] } }
+    env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", NAME: "${{ matrix.name }}", BRANCH: "${{ matrix.branch }}" }
     steps:
       - run: |
-          mkdir out && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n Yume-Mac-x86_64 -D out && cd out && ls -la
-          git init -q -b mac-build && printf 'The app for Intel Macs, from run %s. This branch holds only this file and is replaced every time.\n' "$RUN" > README.md
-          git add -A && git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Yume for Intel Macs"
-          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" mac-build
+          mkdir out && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "$NAME" -D out && cd out && ls -la
+          git init -q -b "$BRANCH" && printf '%s, from run %s. This branch holds only this file and is replaced every time.\n' "$NAME" "$RUN" > README.md
+          git add -A && git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "$NAME"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "$BRANCH"
