@@ -87,6 +87,7 @@ struct RootView: View {
     private func demo() async {
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-player"), a.count > i + 1 { UserDefaults.standard.set(a[i + 1], forKey: "player") }
+        if a.contains("-japanese") { home.models.get(.japanese) }
         if a.contains("-light") { home.models.get(.light) }
         if a.contains("-small") { home.models.get(.small) }
         if a.contains("-best") { home.models.get(.best) }

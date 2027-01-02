@@ -1,6 +1,6 @@
 name: Build the iPhone app
 on:
-  push: { branches: [main], paths: ["ios/**", "scripts/build-ios.sh", ".github/workflows/iphone.yml"] }
+  push: { branches: [main], paths: ["ios/**", "scripts/build-ios.sh", "scripts/japanese.sh", ".github/workflows/iphone.yml"] }
   workflow_dispatch:
 permissions: { contents: write } # only to place the finished app in the branch iphone-build
 concurrency: { group: "iphone-${{ github.ref }}", cancel-in-progress: true }

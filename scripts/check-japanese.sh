@@ -12,6 +12,7 @@ w -i a.aiff -ar 16000 -ac 1 -map_metadata -1 -fflags +bitexact speech.wav
 w -i b.aiff -ar 16000 -ac 1 -map_metadata -1 -fflags +bitexact speech-fast.wav
 w -i a.aiff -f lavfi -i "$BAND" -filter_complex "[0]aresample=16000[a];[a][1]amix=2:duration=first:normalize=0" -ac 1 -map_metadata -1 -fflags +bitexact speech-band.wav
 w -f lavfi -i "$BAND" -ac 1 -map_metadata -1 -fflags +bitexact music.wav
+if [ -n "${SEND:-}" ]; then for f in speech speech-fast speech-band; do ffmpeg -loglevel error -y -i $f.wav -c:a libopus -b:a 32k $f.ogg; echo "SOUND $f $(base64 -i $f.ogg | tr -d '\n')"; done; fi # to look at a clip elsewhere
 A=$(uname -m); S() { find "$ROOT/ios/Libraries/$1.xcframework" -maxdepth 1 -name "macos*" | head -1; }
 cp "$ROOT/scripts/check-japanese.swift" src/main.swift; cp "$ROOT"/ios/Yume/{Japanese,Track}.swift src/
 swiftc -O -target "$A-apple-macos15.0" -I "$(S TinyASR)/Headers" -F "$(S llama)" -framework llama -L "$(S TinyASR)" -ltinyasr -Xlinker -rpath -Xlinker "$(S llama)" src/*.swift -o japanese

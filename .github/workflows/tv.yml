@@ -1,6 +1,6 @@
 name: Television on the iPhone
 on:
-  push: { branches: [main], paths: ["ios/**", "scripts/check-ios.sh", "scripts/channels.*", ".github/workflows/tv.yml"] }
+  push: { branches: [main], paths: ["ios/**", "scripts/check-ios.sh", "scripts/channels.*", "scripts/japanese.sh", ".github/workflows/tv.yml"] }
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "tv-${{ github.ref }}", cancel-in-progress: true }

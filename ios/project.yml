@@ -16,10 +16,13 @@ targets:
       - { package: WhisperKit, product: WhisperKit }
       - { package: MPVKit, product: MPVKit }
       - { package: YouTubeKit, product: YouTubeKit }
+      # Made by scripts/japanese.sh
+      - { framework: Libraries/TinyASR.xcframework, embed: false }
+      - { framework: Libraries/llama.xcframework, embed: true, codeSign: false }
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.yume.player
-        MARKETING_VERSION: "0.11"
+        MARKETING_VERSION: "0.12"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal

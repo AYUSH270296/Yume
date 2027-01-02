@@ -8,14 +8,17 @@ struct ModelChoice: Identifiable, Equatable {
     let id, name, note: String
     let megabytes, rank: Int
     var translates = true
+    /// The engine for Japanese only, see Japanese.swift.
+    var isJapanese: Bool { id == "yume-japanese" }
 
     static let all = [
+        ModelChoice(id: "yume-japanese", name: "Japanese", note: "New. Quick and cool, as accurate as Best, and it hears songs. For Japanese only.", megabytes: 305, rank: 4),
         ModelChoice(id: "openai_whisper-base", name: "Light", note: "For older iPhones. Rough translations.", megabytes: 150, rank: 0),
         ModelChoice(id: "openai_whisper-small_216MB", name: "Balanced", note: "Quick and cool. Gets the gist.", megabytes: 216, rank: 1),
         ModelChoice(id: "openai_whisper-large-v3_947MB", name: "Best", note: "The most accurate. Recommended for iPhone 14 and newer.", megabytes: 947, rank: 3),
         ModelChoice(id: "openai_whisper-large-v3-v20240930_626MB", name: "Original language only", note: "Fast and accurate, but it cannot translate.", megabytes: 626, rank: 2, translates: false),
     ]
-    static let light = all[0], small = all[1], best = all[2]
+    static let japanese = all[0], light = all[1], small = all[2], best = all[3]
     static func find(_ id: String) -> ModelChoice? { all.first { $0.id == id } }
 
     /// The model this phone gets unless its owner chooses another.
@@ -44,6 +47,12 @@ struct ModelChoice: Identifiable, Equatable {
         try? base.setResourceValues(v)
         let free = (try? base.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? .max
         if free < Int64(megabytes) * 2_500_000 { throw Failure("Not enough free space for the \(name) model. It needs about \(megabytes * 5 / 2) MB while it is set up.") }
+        if isJapanese {
+            let to = base.appending(path: id)
+            try await JapaneseFiles.download(to: to, progress)
+            UserDefaults.standard.set(id, forKey: key)
+            return
+        }
         let u = try await WhisperKit.download(variant: id, downloadBase: base) { progress($0.fractionCompleted) }
         let root = base.standardizedFileURL.path, full = u.standardizedFileURL.path
         guard full.hasPrefix(root) else { throw Failure("The model was saved in an unexpected place.") }
@@ -58,11 +67,11 @@ struct ModelChoice: Identifiable, Equatable {
 }
 
 /// One loaded model.
-final class Engine: @unchecked Sendable {
+final class Engine: Listener, @unchecked Sendable {
     let choice: ModelChoice
     private let kit: WhisperKit
     /// Seconds one piece takes, learned while working.
-    var cost: Double
+    private(set) var cost: Double
     private var pieces = 0
 
     /// Which parts of the chip do the work, coolest first. Not every model works everywhere: some load without
@@ -142,7 +151,7 @@ final class Engine: @unchecked Sendable {
     }
 
     /// The times returned start at the beginning of the samples. `hurry` takes the first answer, without second tries.
-    func transcribe(_ x: [Float], language: String, translate: Bool, hurry: Bool, music: Bool = false) async throws -> (cues: [Cue], complete: Bool) {
+    func transcribe(_ x: [Float], language: String, translate: Bool, hurry: Bool, music: Bool) async throws -> (cues: [Cue], complete: Bool) {
         // Each piece is listened to once (that is what windowClipTime does here). Normally the engine starts again after its last
         // sentence and tries again when it is unsure. Over music that never ends, and takes many times as long.
         let options = DecodingOptions(task: translate && choice.translates ? .translate : .transcribe, language: language, temperatureFallbackCount: hurry ? 0 : 1,

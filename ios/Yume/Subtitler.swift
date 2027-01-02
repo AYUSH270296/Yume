@@ -28,16 +28,20 @@ final class Models: ObservableObject {
     @Published private(set) var problem: String?
     @Published private(set) var here: Set<String> = Set(ModelChoice.all.filter(\.isHere).map(\.id))
     @AppStorage("model") var chosenID = ""
-    private(set) var main: Engine?
-    private(set) var quick: Engine?   // a small model for starts and jumps, while the big one works ahead
+    private(set) var main: (any Listener)?
+    private(set) var quick: (any Listener)?   // a small model for starts and jumps, while the big one works ahead
+    /// Whisper for other languages, while the Japanese engine is the main one. Loaded only when it is needed.
+    private(set) var other: (any Listener)?
+    private var wantsOther = false
     private var busy = false
     private var broken: Set<String> = [] // models that failed their test since Yume was opened
     var hasUsable: Bool { !here.subtracting(broken).isEmpty }
     /// A model that passed its test but now returns nothing is put aside.
-    func putAside(_ e: Engine) {
+    func putAside(_ e: any Listener) {
         broken.insert(e.choice.id)
         if main === e { main = nil }
         if quick === e { quick = nil }
+        if other === e { other = nil }
         problem = "The \(e.choice.name) model stopped giving answers, so Yume uses another one."
         Task { await e.close(); await load() }
     }
@@ -49,7 +53,7 @@ final class Models: ObservableObject {
         chosenID = c.id
         problem = nil
         guard progress.isEmpty else { return }
-        let list = (c.rank > ModelChoice.small.rank ? [ModelChoice.small, c] : [c]).filter { !$0.isHere }
+        let list = (c.rank > ModelChoice.small.rank && !c.isJapanese ? [ModelChoice.small, c] : [c]).filter { !$0.isHere }
         guard !list.isEmpty else { Task { await load() }; return }
         list.forEach { progress[$0.id] = 0 }
         UIApplication.shared.isIdleTimerDisabled = true
@@ -72,9 +76,10 @@ final class Models: ObservableObject {
 
     func remove(_ c: ModelChoice) {
         guard !busy else { problem = "Please wait until the models are ready."; return }
-        let old = [main, quick].compactMap { $0 }.filter { $0.choice == c }
+        let old = [main, quick, other].compactMap { $0 }.filter { $0.choice == c }
         if main?.choice == c { main = nil }
         if quick?.choice == c { quick = nil }
+        if other?.choice == c { other = nil }
         here.remove(c.id)
         Task { for e in old { await e.close() }; c.remove() }
     }
@@ -84,8 +89,33 @@ final class Models: ObservableObject {
         busy = true
         defer { busy = false; loading = nil }
         let small = ModelChoice.small
+        if chosen.isJapanese, chosen.isHere, !broken.contains(chosen.id) {
+            do {
+                if main?.choice != chosen {
+                    let old = [main, quick].compactMap { $0 }
+                    main = nil; quick = nil
+                    for e in old { await e.close() }
+                    loading = chosen.name
+                    main = try await Japanese(chosen, folder: ModelChoice.folder.appending(path: chosen.id))
+                }
+                if wantsOther, other == nil {
+                    // Best takes long to get ready, so the quicker one goes first here.
+                    let usable = ModelChoice.all.filter { !$0.isJapanese && $0.translates && $0.isHere && !broken.contains($0.id) }
+                    if let w = usable.first(where: { $0 == .best }) ?? usable.max(by: { $0.rank < $1.rank }) {
+                        loading = w.name
+                        do { other = try await Engine(w) } catch { broken.insert(w.id); Log.write("model: \(error.localizedDescription)") }
+                    }
+                }
+                return
+            } catch {
+                Log.write("model: \(error.localizedDescription)")
+                problem = "\(error.localizedDescription) Yume uses another one if there is one."
+                broken.insert(chosen.id)
+            }
+        }
+        if let o = other { other = nil; await o.close() }
         while true {
-            let usable = ModelChoice.all.filter { $0.isHere && !broken.contains($0.id) }
+            let usable = ModelChoice.all.filter { !$0.isJapanese && $0.isHere && !broken.contains($0.id) }
             let want = usable.first { $0 == chosen } ?? usable.max { $0.rank < $1.rank }
             guard let want else { return }
             do {
@@ -108,9 +138,17 @@ final class Models: ObservableObject {
         }
     }
 
+    /// The video is not in Japanese. Returns false when there is no model for it on this phone.
+    func needOther() -> Bool {
+        guard ModelChoice.all.contains(where: { !$0.isJapanese && $0.translates && $0.isHere && !broken.contains($0.id) }) else { return false }
+        if !wantsOther || other == nil { wantsOther = true; Task { await load() } }
+        return true
+    }
+
     /// iOS is short of memory: keep only one model.
     func shrink() {
         Log.write("memory warning")
+        if let o = other { other = nil; wantsOther = false; Task { await o.close() } }
         guard main != nil, let q = quick else { return }
         quick = nil
         Task { await q.close() }
@@ -319,7 +357,7 @@ final class Subtitler: ObservableObject {
         do {
             let x = try await samples(item, p)
             guard !Task.isCancelled, self.item == item else { return false }
-            let (found, complete) = try await recognise(x, engine, hurry: engine.choice.rank <= ModelChoice.small.rank || lead < engine.cost * 2.5 + 3, lead: p.from - player.time)
+            let (found, complete) = try await recognise(x, engine, hurry: engine.choice.rank <= ModelChoice.small.rank || !engine.choice.isJapanese && lead < engine.cost * 2.5 + 3, lead: p.from - player.time)
             guard !Task.isCancelled, self.item == item else { return false }
             if engine.nonsense >= 3, await !engine.stillWorks() { models.putAside(engine); return false }
             var cues = found.map { Cue(start: $0.start + p.from, end: $0.end + p.from, text: $0.text) }
@@ -357,8 +395,11 @@ final class Subtitler: ObservableObject {
         }
     }
 
-    private func recognise(_ x: [Float], _ e: Engine, hurry: Bool, lead: Double) async throws -> ([Cue], Bool) {
+    private func recognise(_ x: [Float], _ first: any Listener, hurry: Bool, lead: Double) async throws -> ([Cue], Bool) {
         guard let (loud, music) = await Self.prepare(x) else { return ([], true) }
+        var e = first
+        // Whoever chose the Japanese engine watches Japanese. Another language has to be quite certain.
+        if e.choice.isJapanese, votes.isEmpty { votes["ja"] = 1.2 }
         var said = language == "auto" ? heard : language
         // A video with several sound tracks usually says which language each one is.
         if said == nil, let tag = player.audioTracks.first(where: \.selected)?.lang, !tag.isEmpty,
@@ -367,8 +408,16 @@ final class Subtitler: ObservableObject {
             // One guess over music can be wrong, so the language is settled only after enough evidence.
             votes[guess.code, default: 0] += guess.sure
             let best = votes.max { $0.value < $1.value }
-            if let best, best.value > 1.4 { heard = best.key; Log.write("language: \(best.key)") }
+            if let best, best.value > (e.choice.isJapanese ? 2 : 1.4) { heard = best.key; Log.write("language: \(best.key)") }
             said = best?.key ?? guess.code
+        }
+        if e.choice.isJapanese, let said, said != "ja" {
+            guard models.needOther() else {
+                note = "This is not Japanese. Choose Balanced or Best for it, under Models."
+                return ([], true)
+            }
+            guard let o = models.other else { throw Failure("waiting for the model for other languages") }
+            e = o
         }
         var (cues, complete) = try await e.transcribe(loud, language: said ?? "ja", translate: translate, hurry: hurry, music: music)
         // Nothing came back for a stretch where there is something to hear. A second try with another beginning often finds the

@@ -4,8 +4,9 @@
 # PART=files or PART=tv does one half of it.
 set -euo pipefail
 PART=${PART:-all}
+MODEL=small; [ $PART = tv ] && MODEL=japanese # both engines get tested
 ROOT=$(cd "$(dirname "$0")/.." && pwd); W=${WORK:-$ROOT/work}/ios-check; OUT=$ROOT/dist/check; mkdir -p "$W" "$OUT"
-cd "$ROOT/ios"; xcodegen --quiet
+"$ROOT/scripts/japanese.sh"; cd "$ROOT/ios"; xcodegen --quiet
 xcodebuild -project Yume.xcodeproj -scheme Yume -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
   -derivedDataPath "$W" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO build
 say -o "$W/en.aiff" "Good evening, and welcome to our little theatre. Tonight we will watch a film about a long journey. [[slnc 1500]] The road was cold, but the travellers were never alone. [[slnc 1500]] Please take a seat, and enjoy the show."
@@ -23,8 +24,8 @@ shot() { # also a small preview in the build log, for people who cannot download
   xcrun simctl io "$ID" screenshot "$OUT/$1.png"
   sips -s format jpeg -s formatOptions 55 -Z 700 "$OUT/$1.png" --out "$W/$1.jpg" >/dev/null; echo "PREVIEW $1 $(base64 -i "$W/$1.jpg" | tr -d '\n')"
 }
-xcrun simctl launch "$ID" $APP -small; sleep 8; shot start
-for i in $(seq 1 120); do grep -q "works on" "$DOCS/log.txt" && break; sleep 5; done
+xcrun simctl launch "$ID" $APP -$MODEL; sleep 8; shot start
+for i in $(seq 1 120); do grep -qE "works on|Japanese engine" "$DOCS/log.txt" && break; sleep 5; done; cat "$DOCS/log.txt"
 alive() { case "$(xcrun simctl spawn "$ID" launchctl list)" in *"$APP"*) return 0;; *) return 1;; esac; } # no pipe into grep -q, that gives false alarms
 stuck() { # the app is there but does nothing: show what its main thread waits for
   P=$(pgrep -x Yume | head -1); [ -n "$P" ] || return 0

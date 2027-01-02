@@ -13,4 +13,4 @@ jobs:
       - run: |
           python3 -m venv venv && venv/bin/pip install -q imageio-ffmpeg && mkdir -p bin
           ln -sf "$(venv/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg && echo "$PWD/bin" >> "$GITHUB_PATH"
-      - run: scripts/check-japanese.sh
+      - run: SEND=1 scripts/check-japanese.sh
