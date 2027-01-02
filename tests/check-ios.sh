@@ -28,7 +28,8 @@ if [ $PART = look ]; then # upright and sideways, until the boards must be there
   xcrun simctl launch "$ID" $APP; for i in 1 2 3 4 5 6; do sleep 2; shot "upright$i"; done; sleep 20; shot upright-end
   xcrun simctl launch --terminate-running-process "$ID" $APP -landscape; sleep 25; shot sideways
   xcrun simctl launch --terminate-running-process "$ID" $APP -demo old.mp4; sleep 30; shot room-upright
-  xcrun simctl launch --terminate-running-process "$ID" $APP -demo old.mp4 -landscape; sleep 30; shot room-sideways; cat "$DOCS/log.txt" || true; exit 0
+  xcrun simctl launch --terminate-running-process "$ID" $APP -demo old.mp4 -landscape; sleep 30; shot room-sideways
+  xcrun simctl launch --terminate-running-process "$ID" $APP -demo bars.mp4 -landscape; sleep 40; shot bars-sideways; cat "$DOCS/log.txt" || true; exit 0
 fi
 xcrun simctl launch "$ID" $APP -$MODEL; sleep 8; shot start
 for i in $(seq 1 120); do grep -qE "works on|Japanese engine" "$DOCS/log.txt" && break; sleep 5; done; cat "$DOCS/log.txt"

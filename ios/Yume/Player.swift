@@ -172,6 +172,7 @@ final class Player: ObservableObject {
         if saved > 20 && relay == nil { await p.seek(to: CMTime(seconds: saved - 3, preferredTimescale: 600)) }
         apply()
         if direct, url.isFileURL { Task { [weak self] in await self?.glance(at: new, url) } }
+        if Log.testing, url.isFileURL { Task.detached { Log.write("scout would find: \(findBars(url.path).map { String(format: "%.3f %.3f", $0.x, $0.y) })") } } // mpv itself cannot be shown in the simulator
         var idle = 0, tick = 0, looks = 0, missing = 0, hidden = 0
         let breaks = CommandLine.arguments.contains("-break-apple") // only for the check: does the change to mpv work in the middle of a video?
         while !Task.isCancelled {
@@ -266,6 +267,7 @@ final class Player: ObservableObject {
         var added = false, tick = 0
         let tryBars = CommandLine.arguments.contains("-try-bars") // only for the check
         if new.courier != nil { beat = Task { [weak self] in if let u = URL(string: new.url) { await self?.glance(at: new, u) } } }
+        else if new.isLocal { beat = Task { [weak self] in await self?.scout(new) } }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 0.1, repeating: 0.1, leeway: .milliseconds(20))
         t.setEventHandler { [weak self] in
@@ -328,6 +330,15 @@ final class Player: ObservableObject {
         seen = (seen + [b]).suffix(5)
         let new = UserDefaults.standard.object(forKey: "trim") as? Bool == false ? Bars() : Bars.agree(seen)
         if abs(new.x - bars.x) > 0.006 || abs(new.y - bars.y) > 0.006 { bars = new; Log.write(String(format: "black bars: %.1f%% at the sides, %.1f%% above and below", new.x * 100, new.y * 100)) }
+    }
+    /// The same for a file that Apple's tools cannot read, such as an MKV.
+    private func scout(_ new: Item) async {
+        try? await Task.sleep(for: .seconds(2)) // the player goes first
+        guard !Task.isCancelled, item == new else { return }
+        let found = await Task.detached(priority: .utility) { findBars(new.url) }.value
+        if Log.testing { Log.write("scout: \(found.map { String(format: "%.3f %.3f", $0.x, $0.y) })") }
+        guard !Task.isCancelled, item == new else { return }
+        for b in found { noticed(b) }
     }
     /// Looks at a few pictures of a YouTube video with Apple's tools, apart from the player.
     private func glance(at new: Item, _ u: URL) async {

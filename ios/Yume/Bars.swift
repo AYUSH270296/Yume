@@ -31,6 +31,28 @@ struct Bars: Equatable {
     }
 }
 
+/// Looks for bars in a file with a second mpv that nobody sees. The one that plays must not be asked for
+/// copies of its picture: on a phone that closed the app.
+func findBars(_ file: String) -> [Bars] {
+    guard let m = MPV([("config", "no"), ("vo", "null"), ("aid", "no"), ("sid", "no"), ("hwdec", "no"), ("pause", "yes"), ("hr-seek", "no"), ("keep-open", "yes"),
+                       ("vd-lavc-threads", "2"), ("demuxer-max-bytes", "16MiB"), ("demuxer-max-back-bytes", "0")]) else { return [] }
+    defer { m.close() }
+    m.command(["loadfile", file], wait: true)
+    var found: [Bars] = [], parts = [0.12, 0.27, 0.41, 0.58, 0.73, 0.86], started = false, patience = 100
+    while patience > 0, !Task.isCancelled, let e = mpv_wait_event(m.handle, 0.1)?.pointee {
+        patience -= 1
+        if e.event_id == MPV_EVENT_END_FILE || e.event_id == MPV_EVENT_SHUTDOWN { break }
+        guard e.event_id == MPV_EVENT_PLAYBACK_RESTART else { continue }
+        if started, let b = m.bars() { found.append(b) }
+        started = true
+        let length = m.num("duration")
+        if parts.isEmpty || length <= 0 { break }
+        m.command(["seek", String(format: "%.2f", length * parts.removeFirst()), "absolute+keyframes"], wait: false)
+        patience = 100
+    }
+    return found
+}
+
 extension MPV {
     /// The current frame as mpv sees it.
     func bars() -> Bars? {
