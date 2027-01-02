@@ -7,6 +7,7 @@ WORDS = {"大政奉還": "the return of power to the Emperor", "将軍": "shogun
 LINES = ["第十五代将軍、徳川慶喜が大政奉還を行いました。", "昌幸と信繁は、紀州九度山に蟄居となりました。", "銭形平次親分、下手人はあいつに違いありません。", "この印籠が目に入らぬか。", "御用だ、御用だ。", "殿、家老が切腹いたしました。",
     "町奉行所の岡っ引きが、浪人を捕まえた。", "慶応三年、幕府は政権を天皇に返しました。", "真田丸は、2016年の大河ドラマです。", "織田信長は本能寺で討たれました。", "関ヶ原の戦いで石田三成は敗れました。", "親分、大変だ。また人が殺された。",
     "明治神宮には、年に三百万人以上が初詣に訪れます。", "大物が来たぞ。", "そなた、名は何と申す。", "今日はとても寒いですね。", "お茶を飲みませんか。", "私は医者です。", "だから俺はいい子なんだよ。", "殿下はまだお休みです。"]
+if os.environ.get("LINES_IN"): LINES = os.environ["LINES_IN"].split("|")
 server = subprocess.Popen([os.environ["LLAMA_SERVER"], "-m", "translate.gguf", "--port", "8077", "-c", "2048", "-t", "4"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 def ask(text, system="Translate to English."):
     body = json.dumps({"prompt": f"<|startoftext|><|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{text}<|im_end|>\n<|im_start|>assistant\n", "n_predict": 160, "temperature": 0}).encode()

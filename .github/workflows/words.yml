@@ -1,12 +1,12 @@
 name: Word list test
-on: { workflow_dispatch: {} }
+on: { workflow_dispatch: { inputs: { lines: { description: "Own lines, separated by |" } } } }
 permissions: { contents: read }
 jobs:
   words:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - env: { GH_TOKEN: "${{ github.token }}" }
+      - env: { GH_TOKEN: "${{ github.token }}", LINES_IN: "${{ inputs.lines }}" }
         run: |
           curl -sfL --retry 5 -o translate.gguf https://huggingface.co/LiquidAI/LFM2-350M-ENJP-MT-GGUF/resolve/main/LFM2-350M-ENJP-MT-Q5_K_M.gguf
           source scripts/versions.sh; mkdir l; gh release download "$LLAMA" -R ggml-org/llama.cpp -p '*bin-ubuntu-x64.*' -D l; cd l; for f in *; do case $f in *.zip) unzip -qo "$f";; *) tar xzf "$f";; esac; done; cd ..
