@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Yume-Setup.exe on Linux (Ubuntu 24.04), including the speech engines.
+# Builds Yume-2-Setup.exe on Linux (Ubuntu 24.04), including the speech engines.
 # Needs: go, rust (rustup), mingw-w64, cmake, glslc, nsis, python3 with ziglang, git, curl, unzip
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); source "$ROOT/scripts/versions.sh"
@@ -48,5 +48,5 @@ rustup target add x86_64-pc-windows-gnu
 cp "$W/window/x86_64-pc-windows-gnu/release/yume.exe" app/Yume/Yume.exe; cp "$W/window/x86_64-pc-windows-gnu/release/yume-player.exe" app/Yume/engine/
 (cd "$ROOT/desktop" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o "$W/app/Yume/engine/yume-core.exe" .)
 cp -r "$ROOT/desktop/pictures" app/Yume/art; cp -r "$ROOT/desktop/README.txt" "$ROOT/desktop/licenses" app/Yume/
-(cd "$ROOT/desktop/packaging" && makensis -V2 -DVERSION="$VERSION" -DSRC="$W/app/Yume" -DOUT="$OUT/Yume-Setup.exe" installer.nsi)
+(cd "$ROOT/desktop/packaging" && makensis -V2 -DVERSION="$VERSION" -DSRC="$W/app/Yume" -DOUT="$OUT/Yume-2-Setup.exe" installer.nsi)
 ls -la "$OUT"

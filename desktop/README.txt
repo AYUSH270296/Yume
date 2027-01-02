@@ -1,7 +1,7 @@
 YUME - video and IPTV player that writes subtitles from speech
 
 START
-Windows 10/11: run Yume-Setup.exe. If Windows shows a blue warning,
+Windows 10/11: run Yume-2-Setup.exe. If Windows shows a blue warning,
   choose "More info", then "Run anyway" (the app is not signed with a paid certificate).
 Intel Mac, macOS 15 or newer: open the .dmg, drag Yume to Applications, then run this once in Terminal:
   xattr -dr com.apple.quarantine /Applications/Yume.app

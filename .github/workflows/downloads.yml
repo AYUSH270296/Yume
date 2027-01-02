@@ -27,6 +27,7 @@ jobs:
     steps:
       - run: |
           mkdir out && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "$NAME" -D out && cd out && ls -la
+          [ ! -f Yume-2-Setup.exe ] || cp Yume-2-Setup.exe Yume-Setup.exe # older links keep working
           git init -q -b "$BRANCH" && printf '%s, from run %s. This branch holds only this file and is replaced every time.\n' "$NAME" "$RUN" > README.md
           git add -A && git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "$NAME"
           git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "$BRANCH"

@@ -14,6 +14,8 @@ VIAddVersionKey "FileDescription" "Yume installer"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "See the licenses folder"
 !define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\Yume"
+; Windows remembers icons by file name and place. A new name makes it look again.
+!define ICO "Yume-2.ico"
 !define MUI_ICON "Yume.ico"
 !define MUI_UNICON "Yume.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "side.bmp"
@@ -42,6 +44,7 @@ Section "Yume" Main
   SetOutPath "$INSTDIR"
   File "${SRC}\Yume.exe"
   File "${SRC}\README.txt"
+  File "/oname=${ICO}" "Yume.ico"
   SetOutPath "$INSTDIR\engine"
   File "${SRC}\engine\libmpv-2.dll"
   File "${SRC}\engine\yume-core.exe"
@@ -56,15 +59,14 @@ Section "Yume" Main
   File "${SRC}\licenses\*.txt"
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\Yume.lnk" "$INSTDIR\Yume.exe"
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)' ; Windows looks at the icons again
+  CreateShortcut "$SMPROGRAMS\Yume.lnk" "$INSTDIR\Yume.exe" "" "$INSTDIR\${ICO}"
   WriteRegStr HKCU "Software\Yume" "InstallDir" "$INSTDIR"
   ; offer Yume under "Open with" without taking over any file type
   WriteRegStr HKCU "Software\Classes\Applications\Yume.exe" "FriendlyAppName" "Yume"
   WriteRegStr HKCU "Software\Classes\Applications\Yume.exe\shell\open\command" "" '"$INSTDIR\Yume.exe" "%1"'
   WriteRegStr HKCU "${UN}" "DisplayName" "Yume"
   WriteRegStr HKCU "${UN}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\Yume.exe"
+  WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\${ICO}"
   WriteRegStr HKCU "${UN}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "${UN}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
@@ -74,12 +76,26 @@ Section "Yume" Main
 SectionEnd
 
 Section "Desktop shortcut" Desk
-  CreateShortcut "$DESKTOP\Yume.lnk" "$INSTDIR\Yume.exe"
+  CreateShortcut "$DESKTOP\Yume.lnk" "$INSTDIR\Yume.exe" "" "$INSTDIR\${ICO}"
+SectionEnd
+
+Section "-Icons" ; shortcuts from version 1 get the new icon, too
+  IfFileExists "$DESKTOP\Yume.lnk" 0 +2
+    CreateShortcut "$DESKTOP\Yume.lnk" "$INSTDIR\Yume.exe" "" "$INSTDIR\${ICO}"
+  StrCpy $0 "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Yume.lnk"
+  IfFileExists "$0" 0 +2
+    CreateShortcut "$0" "$INSTDIR\Yume.exe" "" "$INSTDIR\${ICO}"
+  ; Windows looks at the icons again: at the program, and then at everything
+  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x1005, w "$INSTDIR\Yume.exe", i 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, i 0, i 0)'
+  IfFileExists "$WINDIR\Sysnative\ie4uinit.exe" 0 +2
+    nsExec::Exec '"$WINDIR\Sysnative\ie4uinit.exe" -show'
 SectionEnd
 
 Section "Uninstall"
   Delete "$INSTDIR\Yume.exe"
   Delete "$INSTDIR\README.txt"
+  Delete "$INSTDIR\${ICO}"
   Delete "$INSTDIR\engine\libmpv-2.dll"
   Delete "$INSTDIR\engine\yume-core.exe"
   Delete "$INSTDIR\engine\yume-player.exe"

@@ -28,7 +28,8 @@ chmod -R u+w "$C"; cp "$M/MacOS/mpv" player; chmod u+w player; codesign --remove
 python3 "$ROOT/scripts/player-library.py" player "$C/MacOS/libmpv.dylib"
 cp "$BIN/yume" "$C/MacOS/Yume"; cp "$BIN/yume-player" "$C/MacOS/"
 (cd "$ROOT/desktop" && CGO_ENABLED=0 GOOS=darwin GOARCH=$GOARCH go build -trimpath -ldflags "-s -w" -o "$W/$C/MacOS/yume-core" .)
-cp -R "$ROOT/desktop/pictures" "$C/Resources/art"; cp build/bin/whisper-server japanese "$ROOT/desktop/packaging/Yume.icns" "$C/Resources/"
+cp -R "$ROOT/desktop/pictures" "$C/Resources/art"; cp build/bin/whisper-server japanese "$C/Resources/"
+cp "$ROOT/desktop/packaging/Yume.icns" "$C/Resources/Yume-2.icns" # a new name, because the Finder remembers the old picture
 sed "s/VERSION/$VERSION/" "$ROOT/desktop/packaging/Info.plist" > "$C/Info.plist"
 chmod -R u+w stage/Yume.app # mpv comes with a write-protected file, from which nobody could take the quarantine mark
 # Not a paid Apple certificate: this only makes the app run on Apple silicon at all.

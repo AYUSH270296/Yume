@@ -6,7 +6,7 @@
 
 Open a Japanese film that never got subtitles, a live channel or a YouTube video. Yume listens, translates, and writes the English under it in time with the speech. Nothing you watch leaves your computer.
 
-**[Windows](https://github.com/AYUSH270296/Yume/raw/refs/heads/windows-build/Yume-Setup.exe)** · **[Mac with Intel](https://github.com/AYUSH270296/Yume/raw/refs/heads/mac-build/Yume-Mac-Intel.dmg)** · **[iPhone](https://github.com/AYUSH270296/Yume/raw/refs/heads/iphone-build/Yume.ipa)** ([how to install](#install))
+**[Windows](https://github.com/AYUSH270296/Yume/raw/refs/heads/windows-build/Yume-2-Setup.exe)** · **[Mac with Intel](https://github.com/AYUSH270296/Yume/raw/refs/heads/mac-build/Yume-Mac-Intel.dmg)** · **[iPhone](https://github.com/AYUSH270296/Yume/raw/refs/heads/iphone-build/Yume.ipa)** ([how to install](#install))
 
 > [!IMPORTANT]
 > **Yume was made with Claude**, Anthropic's AI. A person decided what it should be and tried it on real shows; Claude wrote the code, the drawings and this text. If you would rather not install software made that way, please don't. No hard feelings.
@@ -73,14 +73,14 @@ If you try one of these, please open an issue and say how it went, also when it 
 
 ## Install
 
-- **Windows:** run `Yume-Setup.exe`. Windows does not know it yet and shows a blue warning: choose *More info*, then *Run anyway*.
+- **Windows:** run `Yume-2-Setup.exe`. Windows does not know it yet and shows a blue warning: choose *More info*, then *Run anyway*.
 - **Mac:** drag Yume to Applications, then run `xattr -dr com.apple.quarantine /Applications/Yume.app` once in Terminal, because the app has no paid Apple certificate.
 - **iPhone:** install `Yume.ipa` with AltStore, SideStore or Sideloadly and your own Apple ID.
 
 ## Build it
 
 ```sh
-scripts/build-windows.sh        # on Ubuntu 24.04 or WSL, makes dist/Yume-Setup.exe
+scripts/build-windows.sh        # on Ubuntu 24.04 or WSL, makes dist/Yume-2-Setup.exe
 scripts/build-mac.sh arm64      # on a Mac with Apple silicon
 scripts/build-mac.sh x86_64     # on an Intel Mac
 scripts/build-ios.sh            # on a Mac with Xcode, makes dist/Yume.ipa

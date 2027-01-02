@@ -1,6 +1,6 @@
 [package]
 name = "yume"
-version = "2.0.0"
+version = "2.0.1"
 edition = "2021"
 description = "Yume's window: the garden, the menus and the video, all in one place"
 license = "GPL-3.0-or-later"
