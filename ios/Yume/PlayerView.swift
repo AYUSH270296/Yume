@@ -41,12 +41,12 @@ struct PlayerView: View {
                     .frame(width: shape.width / (1 - 2 * player.bars.x), height: shape.height / (1 - 2 * player.bars.y))
                     .frame(width: shape.width, height: shape.height).clipped().frame(width: place.width, height: place.height)
                     .clipShape(.rect(cornerRadius: inRoom ? place.height * 0.045 : 0)).offset(x: place.minX, y: place.minY)
-                caption(place, g).allowsHitTesting(false)
+                if let guest { GuestView(guest: guest) { self.guest = nil } }
+                caption(place, g).allowsHitTesting(false) // in front of her: nothing may cover a line
             }
             .contentShape(.rect)
             .onTapGesture(count: 2) { p in player.skip(p.x < g.size.width / 2 ? -10 : 10) }
             .onTapGesture { show(!controls) }
-            .overlay { if let guest { GuestView(guest: guest) { self.guest = nil } } }
             .overlay { if controls || player.problem != nil { panel(g) } }
         }
         .ignoresSafeArea()
