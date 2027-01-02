@@ -165,6 +165,9 @@ final class Translator {
 
     func english(_ text: String) -> String {
         let text = String(text.prefix(300))
+        // A line that is already in English, as in many songs.
+        let letters = text.filter { $0 != " " }
+        if letters.count > 3, letters.filter({ $0.isASCII }).count * 10 > letters.count * 7 { return text.prefix(1).uppercased() + text.dropFirst() }
         if let old = known[text] { return old }
         var input = tokens("<|startoftext|><|im_start|>system\nTranslate to English.<|im_end|>\n<|im_start|>user\n\(Words.all.named(text))<|im_end|>\n<|im_start|>assistant\n")
         guard !input.isEmpty, input.count < 700 else { return "" }
@@ -183,6 +186,9 @@ final class Translator {
         while out.hasPrefix("-") || out.hasPrefix(" ") { out.removeFirst() }
         out = out.prefix(1).uppercased() + out.dropFirst()
         out = out.replacingOccurrences(of: #" \([^)]{50,}\)"#, with: "", options: .regularExpression) // long explanations
+        for m in [". ", "? ", "! "] { // the translator forgets capital letters
+            out = out.components(separatedBy: m).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: m)
+        }
         out = out.replacingOccurrences(of: #"(?<![\w.'])i(?=[ ',.!?]|$)"#, with: "I", options: .regularExpression)
         if known.count > 300 { known = [:] }
         known[text] = out
@@ -246,6 +252,7 @@ final class Japanese: Listener, @unchecked Sendable {
             let t = Words.all.meant(w.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")))
             if t.isEmpty { continue }
             if var l = out.last, let c = l.text.last, !"。！？!?…".contains(c), w.start - l.end < 0.8, l.text.count + t.count < 60 {
+                if let a = l.text.last, let b = t.first, a.isASCII, b.isASCII, b.isLetter || b.isNumber, a.isLetter || a.isNumber || a == "," || a == "'" { l.text += " " } // English words in a song
                 l.text += t; l.end = w.end; out[out.count - 1] = l
             } else { out.append(Line(text: t, start: w.start, end: w.end)) }
         }

@@ -54,6 +54,8 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [ ] Training a model of our own, only if the test shows that nothing existing is good enough
 
 **Ideas for later**
+- [ ] Songs are the weakest part of the Japanese engine on real television. Try: for music, a larger Whisper model writes down the Japanese and the small translator translates it
+- [ ] Music channels show the lyrics in the picture: read them instead of listening
 - [ ] Let the translator see the lines before, so that it knows who speaks (a man was made to say "I'm a good girl"). Measure it first
 - [ ] Notice text that is part of the picture, and move out of its way
 - [x] The Yume icon on the player window (seen working); in the taskbar since 1.6.1, to be confirmed

@@ -116,6 +116,10 @@ static bool hear(tinyasr_models *m, const float *x, const std::vector<std::pair<
   return true;
 }
 
+static bool latin(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '\'' || c == ','; }
+// A line that is already in English, as in many songs.
+static bool foreign(const std::string &s) { size_t n = 0, all = 0; for (char c : s) { n += latin(c); all += (c & 0xC0) != 0x80 && c != ' '; } return all > 3 && n * 10 > all * 7; }
+
 static std::vector<Line> sentences(const std::vector<Line> &all, bool music) {
   std::vector<Line> out;
   for (Line w : all) {
@@ -123,6 +127,7 @@ static std::vector<Line> sentences(const std::vector<Line> &all, bool music) {
     if (a == std::string::npos) continue;
     w.text = known_words.meant(w.text.substr(a, b - a + 1));
     if (!out.empty() && !finished(out.back().text) && w.start - out.back().end < 0.8 && letters(out.back().text) + letters(w.text) < 60) {
+      if (latin(out.back().text.back()) && latin(w.text[0])) out.back().text += ' '; // English words in a song
       out.back().text += w.text; out.back().end = w.end;
     } else out.push_back(w);
   }
@@ -167,6 +172,7 @@ struct Translator {
     return true;
   }
   std::string english(const std::string &text) {
+    if (foreign(text)) { std::string same = text; capital(same); if (same[0] >= 'a' && same[0] <= 'z') same[0] -= 32; return same; }
     auto it = known.find(text); if (it != known.end()) return it->second;
     std::string in = "<|startoftext|><|im_start|>system\nTranslate to English.<|im_end|>\n<|im_start|>user\n" + known_words.named(text) + "<|im_end|>\n<|im_start|>assistant\n", out;
     std::vector<llama_token> t(in.size() + 8);
