@@ -19,7 +19,6 @@ struct PlayerView: View {
     @State private var guest: Guest?
     @State private var scene: TheatreView.Scene?
     @State private var greeted = false
-    @State private var actor = Int.random(in: 0 ..< 6)
     private var period: Bool { theatre == .always || theatre == .auto && player.item.map(Shows.isPeriod) == true }
 
     // The glass of the television, as parts of the picture of the room.
@@ -34,7 +33,7 @@ struct PlayerView: View {
                 Color.black
                 if inRoom { // a still picture: nothing to redraw, so it costs no battery
                     let r = roomFrame(g.size)
-                    Color(red: 0.055, green: 0.035, blue: 0.025)
+                    Color(red: 0.06, green: 0.05, blue: 0.03)
                     Look.room.resizable().frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).accessibilityHidden(true)
                 }
                 let shape = pictureSize(place.size)
@@ -54,7 +53,7 @@ struct PlayerView: View {
         .statusBarHidden()
         .persistentSystemOverlays(controls ? .automatic : .hidden)
         .background(.black)
-        .overlay { if let scene { TheatreView(scene: scene, actor: actor) { leave(scene) }.id(scene) } }
+        .overlay { if let scene { TheatreView(scene: scene) { leave(scene) }.id(scene) } }
         .onAppear {
             show(true)
             if period { scene = .begin; player.covered = true }
@@ -66,7 +65,7 @@ struct PlayerView: View {
         }
         .onChange(of: player.ended) { _, end in
             guard end else { return }
-            if period { scene = .end } else if visitors { guest = .hostess(2) }
+            if period { scene = .end } else if visitors { guest = .says("The end already?\nSweet dreams!") }
         }
         .sheet(isPresented: $menu) { OptionsView(home: home, player: player, subs: subs, models: models, room: $room, theatre: $theatre, visitors: $visitors, size: $size).presentationDetents([.medium, .large]) }
     }
@@ -125,7 +124,7 @@ struct PlayerView: View {
         VStack(spacing: 0) {
             HStack(spacing: 18) {
                 button("xmark", "Close") { if period && !player.ended && player.problem == nil { player.covered = true; scene = .leave } else { home.close() } }
-                Text(home.coming ?? player.item?.title ?? "").font(.system(.headline, design: .serif)).lineLimit(1)
+                Text(home.coming ?? player.item?.title ?? "").font(Look.pen(20)).lineLimit(1)
                 Spacer()
                 button(player.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", "Fill the screen") { player.fill.toggle(); show(true) }
                 button("captions.bubble", "Subtitles and sound") { menu = true }
@@ -158,7 +157,7 @@ struct PlayerView: View {
         if let s {
             Button { home.step(d); show(true) } label: {
                 VStack(spacing: 6) {
-                    Image(systemName: icon).font(.system(size: 20, weight: .bold)).frame(width: 46, height: 46).background(Look.night.opacity(0.65), in: .circle).overlay(Circle().stroke(Look.gold.opacity(0.5)))
+                    Image(systemName: icon).font(.system(size: 20, weight: .bold)).frame(width: 46, height: 46).background(Look.night.opacity(0.65), in: .circle).overlay(Circle().stroke(Look.pale.opacity(0.5)))
                     Text(s.title).font(.caption2).lineLimit(2).multilineTextAlignment(.center).shadow(color: .black, radius: 2)
                 }.frame(width: 72).contentShape(.rect)
             }
@@ -175,10 +174,10 @@ struct PlayerView: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.25)).frame(height: 5)
                     ForEach(Array(subs.done.enumerated()), id: \.offset) { _, s in // the part that has subtitles
-                        Capsule().fill(Look.gold.opacity(0.45)).frame(width: max(x(s.b) - x(s.a), 0), height: 5).offset(x: x(s.a))
+                        Capsule().fill(Look.pale.opacity(0.45)).frame(width: max(x(s.b) - x(s.a), 0), height: 5).offset(x: x(s.a))
                     }
-                    Capsule().fill(Look.red).frame(width: x(now), height: 5)
-                    Circle().fill(Look.gold).frame(width: 16, height: 16).offset(x: x(now) - 8)
+                    Capsule().fill(Look.leaf).frame(width: x(now), height: 5)
+                    Circle().fill(Look.pale).frame(width: 16, height: 16).offset(x: x(now) - 8)
                 }
                 .frame(maxHeight: .infinity).contentShape(.rect)
                 .gesture(DragGesture(minimumDistance: 0).onChanged { drag = min(max($0.location.x / b.size.width, 0), 1) * player.duration }
@@ -225,10 +224,10 @@ struct OptionsView: View {
                         ForEach(Languages.common, id: \.self) { Text(Languages.name($0) ?? $0).tag($0) }
                     }
                     Picker("Show", selection: $subs.translate) { Text("In English").tag(true); Text("As spoken").tag(false) }
-                    if subs.translate && !models.chosen.translates { Text("The chosen model cannot translate, so subtitles stay in the spoken language.").font(.footnote).foregroundStyle(.orange) }
+                    if subs.translate && !models.chosen.translates { Text("The chosen engine cannot translate, so subtitles stay in the spoken language.").font(.footnote).foregroundStyle(.orange) }
                     Toggle("Pause when they are not ready", isOn: $subs.wait)
                     Picker("Size", selection: $size) { Text("Small").tag(0.85); Text("Normal").tag(1.0); Text("Large").tag(1.3) }
-                    Button("Model: \(models.chosen.name)") { choose = true }
+                    Button("Engine: \(models.chosen.name)") { choose = true }
                     if let u = subs.srt { ShareLink("Save as .srt", item: u) }
                 }
                 if !player.subtitleTracks.isEmpty {
@@ -245,23 +244,24 @@ struct OptionsView: View {
                 }
                 Section {
                     Picker("Television room", selection: $room) { Text("For 4:3 shows").tag(When.auto); Text("Always").tag(When.always); Text("Never").tag(When.never) }
-                    Picker("Rakugo theatre", selection: $theatre) { Text("For period dramas").tag(When.auto); Text("Always").tag(When.always); Text("Never").tag(When.never) }
-                    Toggle("Greetings and cheeky visitor", isOn: $visitors)
-                } header: { Text("Look") } footer: { Text("The theatre opens when a video starts and says goodbye when you leave early.") }
+                    Picker("Story stage", selection: $theatre) { Text("For period dramas").tag(When.auto); Text("Always").tag(When.always); Text("Never").tag(When.never) }
+                    Toggle("The lady looks in", isOn: $visitors)
+                } header: { Text("Look") } footer: { Text("She winks when the title is a little spicy.") }
                 Section { ShareLink("Send the log", item: Log.url) } footer: { Text("If something goes wrong with this video, send this file. It contains no titles and no addresses.") }
                 Section {
                     Picker("Effort", selection: $subs.power) { ForEach(Power.allCases, id: \.self) { Text($0.name).tag($0) } }
                     Toggle("Remove black bars inside videos", isOn: $trim)
                 } header: { Text("Phone") } footer: { Text("Yume works ahead in short bursts and then rests. It slows down when the phone gets warm or is in Low Power Mode.") }
             }
+            .onPaper()
             .navigationTitle(player.item?.title ?? "").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
             .onChange(of: choice) { home.again(); dismiss() }
             .sheet(isPresented: $choose) { ModelsView(models: models) }
-        }
+        }.environment(\.colorScheme, .light)
     }
 
     private func row(_ t: String, _ on: Bool, _ act: @escaping () -> Void) -> some View {
-        Button { act(); dismiss() } label: { HStack { Text(t); Spacer(); if on { Image(systemName: "checkmark") } } }.foregroundStyle(.white)
+        Button { act(); dismiss() } label: { HStack { Text(t); Spacer(); if on { Image(systemName: "checkmark") } } }.foregroundStyle(Look.ink)
     }
 }

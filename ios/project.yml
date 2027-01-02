@@ -13,8 +13,9 @@ targets:
     platform: iOS
     sources:
       - Yume
-      # The pictures, sounds and words that the computer version uses, too
-      - { path: ../desktop/assets, name: Shared, buildPhase: resources, includes: [bubbles.png, cameo.png, cast.png, check.wav, curtain.png, notes.png, room.jpg, scene.jpg, stage.png, words.txt] }
+      # The same pictures, sounds and words as on the computer
+      - { path: ../desktop/assets, name: Shared, buildPhase: resources, includes: [check.wav, words.txt] }
+      - { path: ../desktop/pictures, name: Pictures, buildPhase: resources, excludes: [glow.jpg, icon.png, mask.png, stroke.webp] }
     dependencies:
       - { package: WhisperKit, product: WhisperKit }
       - { package: MPVKit, product: MPVKit }
@@ -25,7 +26,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.yume.player
-        MARKETING_VERSION: "0.15"
+        MARKETING_VERSION: "2.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
@@ -38,6 +39,7 @@ targets:
         CFBundleDisplayName: Yume
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts: [pen.ttf]
         UILaunchScreen: { UIColorName: Night }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

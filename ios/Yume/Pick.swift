@@ -76,12 +76,13 @@ struct OpenView: View {
                     if let problem { Text(problem).foregroundStyle(.orange) }
                 }
                 Section {
-                    ForEach(mine, id: \.self) { u in Button(u.lastPathComponent) { open(u) }.foregroundStyle(.white) }
+                    ForEach(mine, id: \.self) { u in Button(u.lastPathComponent) { open(u) }}
                         .onDelete { i in i.forEach { try? FileManager.default.removeItem(at: mine[$0]) }; look() }
                     if mine.isEmpty { Text("Nothing here yet.").foregroundStyle(.secondary) }
                 } header: { Text("In Yume's folder") } footer: { Text("Put videos into Files → On My iPhone → Yume, and they appear here.") }
             }
-            .navigationTitle("Open video").navigationBarTitleDisplayMode(.inline)
+            .onPaper()
+            .navigationTitle("Open a video  動画").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Cancel") { dismiss() } }
             .onAppear(perform: look)
             .sheet(isPresented: $files) {
@@ -99,7 +100,7 @@ struct OpenView: View {
                     do { if let m = try await p.loadTransferable(type: Movie.self) { open(m.url) } else { problem = "Photos did not hand over this video." } } catch { problem = "The video could not be fetched: \(error.localizedDescription)" }
                 }
             }
-        }
+        }.environment(\.colorScheme, .light)
     }
 
     private func look() {
