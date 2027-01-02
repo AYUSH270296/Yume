@@ -97,6 +97,8 @@ final class Player: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = true
         let choice = PlayerChoice.now, kind = (new.url.components(separatedBy: "?")[0] as NSString).pathExtension.lowercased()
         let simple = new.audio == nil && ["mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav"].contains(kind)
+        // Files always play with mpv. The choice of a player is for streams. (The simulator of the automatic check cannot show mpv.)
+        if new.isLocal, !Log.testing { return openMPV(new, fast: false) }
         if choice == .auto || choice == .apple, simple || !new.ways.isEmpty || new.fromBuffer { openApple(new, simple: simple || !new.ways.isEmpty) } else { openMPV(new, fast: choice == .fast && new.fromBuffer) }
     }
 

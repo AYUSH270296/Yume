@@ -237,10 +237,12 @@ struct OptionsView: View {
                     }
                 }
                 if player.audioTracks.count > 1 { Section("Sound") { ForEach(player.audioTracks) { t in row(t.name, t.selected) { player.choose(t) } } } }
-                Section {
-                    Picker("Player", selection: $choice) { ForEach(PlayerChoice.allCases, id: \.self) { Text($0.name).tag($0) } }
-                } header: { Text("Playback") } footer: {
-                    Text("Playing with \(player.usesApple ? "Apple's player" : player.fast ? "mpv, low latency" : "mpv"). Automatic takes Apple's player for HLS and TS channels and MP4 files, which keeps the phone coolest, and mpv for the rest. Low latency is closest to live, but leaves no time for AI subtitles.")
+                if player.item?.isLocal != true { // files always play with mpv
+                    Section {
+                        Picker("Player", selection: $choice) { ForEach(PlayerChoice.allCases, id: \.self) { Text($0.name).tag($0) } }
+                    } header: { Text("Playback") } footer: {
+                        Text("Playing with \(player.usesApple ? "Apple's player" : player.fast ? "mpv, low latency" : "mpv"). Automatic takes Apple's player for HLS and TS channels and MP4 files, which keeps the phone coolest, and mpv for the rest. Low latency is closest to live, but leaves no time for AI subtitles.")
+                    }
                 }
                 Section {
                     Picker("Television room", selection: $room) { Text("For 4:3 shows").tag(When.auto); Text("Always").tag(When.always); Text("Never").tag(When.never) }
