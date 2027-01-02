@@ -41,6 +41,7 @@ Family visiting? Both the cheeky visitor and the little greetings can be switche
 
 **Subtitles are good, not perfect.**
 - Some videos have subtitles in the picture itself, and the two can overlap. Press **T** to move Yume's to the top.
+- A line makes no sense? Press **J** on the computer to see the Japanese that Yume heard under the English. It works with the quality **Japanese**, and is good for learning too.
 - They are made by a speech model (Whisper). Expect mistakes, above all with names, slang, songs, shouting and people talking over each other. Music shows are the hardest of all. Now and then it writes something nobody said.
 - They will not match the work of a human translator. Do not rely on them for anything important.
 - Translation goes **into English only**.

@@ -128,16 +128,19 @@ func (a *App) flow(lead, pos float64, room, finished bool) {
 // catchUp shows a line that was ready only after it was said, as live captions on television do.
 // It is called with the lock held.
 func (a *App) catchUp(now float64, cues []Cue) {
-	var text []string
+	var text, ja []string
 	for _, c := range cues {
 		if c.End+0.3 < now && c.End > now-12 && c.Text != "♪" {
-			text = append(text, c.Text)
+			text, ja = append(text, c.Text), append(ja, a.track.heard[c.Text])
 		}
 	}
 	if len(text) == 0 {
 		return
 	}
 	line := strings.Join(text[max(0, len(text)-2):], " ")
+	if h := strings.Join(ja[max(0, len(ja)-2):], ""); h != "" {
+		a.track.heard[line] = h
+	}
 	a.track.late = Cue{now + 0.4, now + 0.4 + min(max(1.8, float64(len([]rune(line)))/20), 5), line}
 }
 
@@ -175,6 +178,7 @@ func (a *App) refreshSubs(tracks []mpvTrack, urgent bool) {
 		a.mu.Unlock()
 		return
 	}
+	a.track.both = a.cfg.Both
 	err := a.track.write(a.srt)
 	a.mu.Unlock()
 	if err != nil {
@@ -242,6 +246,7 @@ type saved struct {
 	Model   string
 	Cues    []Cue
 	Done    [][2]float64
+	Heard   map[string]string `json:",omitempty"`
 }
 
 func (a *App) cacheFile(path string) string {
@@ -275,7 +280,7 @@ func (a *App) recall(file string) {
 		return // made by a weaker model or an older version: do it again, better
 	}
 	a.madeWith = s.Model
-	a.track = Track{cues: s.Cues}
+	a.track = Track{cues: s.Cues, heard: s.Heard}
 	for _, d := range s.Done {
 		a.track.done = append(a.track.done, span{d[0], d[1]})
 	}
@@ -288,7 +293,7 @@ func (a *App) remember() {
 	if a.memory == "" {
 		return
 	}
-	s := saved{Version: 3, Model: a.madeWith, Cues: a.track.cues}
+	s := saved{Version: 3, Model: a.madeWith, Cues: a.track.cues, Heard: a.track.heard}
 	for _, d := range a.track.done {
 		s.Done = append(s.Done, [2]float64{d.a, d.b})
 	}

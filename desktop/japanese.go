@@ -234,6 +234,9 @@ func (w *Whisper) japanese(ctx context.Context, wav []byte, lang string, transla
 		if text = cleanText(text); text == "" {
 			continue
 		}
+		if translate && w.said != nil {
+			w.said[text] = l.Ja
+		}
 		if n := len(cues); n > 1 && cues[n-1].Text == text && cues[n-2].Text == text {
 			cues[n-1].End = l.E
 			continue

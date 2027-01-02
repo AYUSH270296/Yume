@@ -54,6 +54,8 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [ ] Training a model of our own, only if the test shows that nothing existing is good enough
 
 **Ideas for later**
+- [ ] Show nothing when the Japanese engine is very unsure (jingles in adverts). Measure first that noisy scenes keep their lines
+- [ ] The J key (Japanese under the English) on the iPhone as well
 - [ ] Songs are the weakest part of the Japanese engine on real television. Try: for music, a larger Whisper model writes down the Japanese and the small translator translates it
 - [ ] Music channels show the lyrics in the picture: read them instead of listening
 - [ ] Let the translator see the lines before, so that it knows who speaks (a man was made to say "I'm a good girl"). Measure it first

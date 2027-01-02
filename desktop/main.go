@@ -104,6 +104,7 @@ type Config struct {
 	Translate bool
 	Model     string
 	Sync      bool
+	Both      bool // the Japanese that was heard under the English
 	Top       bool // subtitles at the top, clear of any that are part of the picture
 	Playlist  string
 	Theme     string // auto, yume or rakugo
@@ -563,6 +564,18 @@ func (a *App) command(name string, args []string) {
 		a.mu.Unlock()
 		a.mpv.call("script-message-to", "yume", "place", yesNo(top))
 		a.mpv.osd("Subtitles: at the " + place(top))
+	case "japanese": // what was heard, under the translation
+		a.mu.Lock()
+		a.cfg.Both = !a.cfg.Both
+		both, known := a.cfg.Both, len(a.track.heard) > 0
+		a.dirty, a.shown = a.dirty || len(a.track.cues) > 0, time.Time{}
+		a.save()
+		a.mu.Unlock()
+		text := "The Japanese under the English: " + onOff(both)
+		if both && !known {
+			text += "\nIt appears with new lines, when Quality is set to Japanese."
+		}
+		a.mpv.osd(text)
 	case "room": // the kotatsu room, or a larger picture with a soft glow around it
 		a.mu.Lock()
 		if a.cfg.Frame == "auto" || a.cfg.Frame == "room" {
@@ -829,7 +842,7 @@ func (a *App) subsMenu() {
 	}
 	a.menu("subs", "AI subtitles:", []string{
 		"AI subtitles: " + onOff(c.Subs), "Spoken language: " + lang, "Show: " + out, "Quality: " + model,
-		"Pause the video when subtitles are not ready: " + onOff(c.Sync), "Place: at the " + place(c.Top) + "   (T)", "Save as .srt",
+		"Pause the video when subtitles are not ready: " + onOff(c.Sync), "Place: at the " + place(c.Top) + "   (T)", "Show the Japanese too: " + onOff(c.Both) + "   (J)", "Save as .srt",
 	}, 1, func(i int) {
 		switch i {
 		case 0:
@@ -872,6 +885,9 @@ func (a *App) subsMenu() {
 			a.command("place", nil)
 			a.subsMenu()
 		case 6:
+			a.command("japanese", nil)
+			a.subsMenu()
+		case 7:
 			a.export()
 		}
 	})
@@ -1014,7 +1030,7 @@ func (a *App) export() {
 	title := a.mpv.str("media-title")
 	a.mu.Lock()
 	clean := a.track
-	clean.late = Cue{}
+	clean.late, clean.both = Cue{}, a.cfg.Both
 	n, text, done, network := len(a.track.cues), clean.srt(), a.track.done, a.network
 	a.mu.Unlock()
 	if n == 0 {

@@ -109,3 +109,15 @@ func TestUnloop(t *testing.T) {
 		}
 	}
 }
+
+func TestBoth(t *testing.T) {
+	tr := Track{heard: map[string]string{"It is cold.": "寒いですね。", "Yes, very.": "ええ、とても。"}}
+	tr.add(span{0, 20}, []Cue{{1, 1.5, "It is cold."}, {1.6, 2, "Yes, very."}, {9, 10, "Nobody knows."}})
+	if s := tr.srt(); strings.Contains(s, "寒い") {
+		t.Errorf("Japanese without being asked:\n%s", s)
+	}
+	tr.both = true
+	if s := tr.srt(); !strings.Contains(s, "It is cold.\nYes, very.\n<font size=\"14\">寒いですね。ええ、とても。</font>") || !strings.Contains(s, "Nobody knows.\n\n") {
+		t.Errorf("wrong pair:\n%s", s)
+	}
+}

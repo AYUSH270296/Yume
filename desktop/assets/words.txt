@@ -124,6 +124,7 @@
 岡っ引き > detective
 下手人 > culprit
 太平洋セメント > Taiheiyo Cement
+春キャン > the spring student ticket
 
 # percent after a number is often misheard ($1 is the part in the first brackets)
 ドル([0-9]+)セント = ドル$1 セント

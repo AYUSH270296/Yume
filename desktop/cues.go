@@ -19,6 +19,9 @@ type Track struct {
 	cues []Cue
 	done []span
 	late Cue // a line said a moment ago, shown now because it was not ready in time
+
+	heard map[string]string // the Japanese behind each English line
+	both  bool              // show it too
 }
 
 const gap = 0.3 // ignore uncovered slivers shorter than this
@@ -192,6 +195,7 @@ func join(all []Cue) []Cue {
 
 func (t *Track) srt() string {
 	var all []Cue
+	under := map[string]string{}
 	same := 0
 	for i, c := range t.cues {
 		if i > 0 && c.Text == t.cues[i-1].Text && c.Start-t.cues[i-1].End < 2 {
@@ -201,9 +205,16 @@ func (t *Track) srt() string {
 		} else {
 			same = 0
 		}
-		all = append(all, split(c)...)
+		parts := split(c)
+		if ja := t.heard[c.Text]; ja != "" && t.both {
+			under[parts[len(parts)-1].Text] = ja
+		}
+		all = append(all, parts...)
 	}
 	if t.late.Text != "" {
+		if t.both {
+			under[t.late.Text] = t.heard[t.late.Text]
+		}
 		all = append(all, t.late)
 		sort.SliceStable(all, func(i, j int) bool { return all[i].Start < all[j].Start })
 	}
@@ -216,7 +227,17 @@ func (t *Track) srt() string {
 		if i+1 < len(all) && end > all[i+1].Start-0.04 {
 			end = max(all[i+1].Start-0.04, c.Start+0.2)
 		}
-		fmt.Fprintf(&b, "%d\n%s --> %s\n%s\n\n", i+1, stamp(c.Start), stamp(end), c.Text)
+		text := c.Text
+		if t.both {
+			ja := ""
+			for _, l := range strings.Split(c.Text, "\n") {
+				ja += under[l]
+			}
+			if ja != "" {
+				text += "\n<font size=\"14\">" + ja + "</font>"
+			}
+		}
+		fmt.Fprintf(&b, "%d\n%s --> %s\n%s\n\n", i+1, stamp(c.Start), stamp(end), text)
 	}
 	return b.String()
 }

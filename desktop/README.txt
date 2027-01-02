@@ -30,6 +30,7 @@ Automatic quality starts with a 252 MB model, checks once how fast your graphics
 and fetches a better 514 MB model in the background if your computer can keep up.
 If a video has its own English subtitles, those are used; press A for AI subtitles instead.
 If subtitles are part of the picture itself, press T to move Yume's to the top, or A to hide them.
+Press J to see the Japanese that was heard under the English (with the quality Japanese).
 Translation goes into English only. A turns AI subtitles on or off, Ctrl+S saves them as .srt.
 
 PICTURE (menu > Picture)

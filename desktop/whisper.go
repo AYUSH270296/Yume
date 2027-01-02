@@ -59,7 +59,8 @@ type Whisper struct {
 	// only for the Japanese engine:
 	in              io.WriteCloser
 	out             chan string
-	forJa, forOther float64 // what speaks for Japanese in this video, and for another language
+	forJa, forOther float64           // what speaks for Japanese in this video, and for another language
+	said            map[string]string // the Japanese behind the English lines of the last piece
 }
 
 func startWhisper(ctx context.Context, exe, dir, model string, threads int, log io.Writer) (*Whisper, error) {

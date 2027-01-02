@@ -438,6 +438,7 @@ func (a *App) engineLoop() {
 		if lead := p.from - pos; quick != nil && lead > -5 && lead < cost*1.3+4 {
 			use = quick
 		}
+		use.said = map[string]string{}
 		s, cues, took, err := a.run(ctx, use, p, cfg.Lang, cfg.Translate)
 		cancelled := ctx.Err() != nil
 		cancel()
@@ -482,6 +483,12 @@ func (a *App) engineLoop() {
 			a.madeWith = loaded
 		}
 		a.track.add(s, cues)
+		for en, ja := range use.said {
+			if a.track.heard == nil {
+				a.track.heard = map[string]string{}
+			}
+			a.track.heard[en] = ja
+		}
 		if a.track.late = (Cue{}); !a.cfg.Sync {
 			a.catchUp(now, cues)
 		}
