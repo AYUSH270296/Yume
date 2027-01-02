@@ -3,10 +3,23 @@ name: "Publish the downloads"
 # and the Windows installer in the branch windows-build.
 on:
   workflow_dispatch:
-    inputs: { run: { description: "The run that built them", required: true } }
+    inputs:
+      run: { description: "The run that built them", required: true }
+      what: { description: "The apps, or the pictures that the checks took", type: choice, options: [apps, checks], default: apps }
 permissions: { contents: write, actions: read }
 jobs:
+  checks: # pictures and logs of the checks, in the branch checks
+    if: inputs.what == 'checks'
+    runs-on: ubuntu-24.04
+    env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}" }
+    steps:
+      - run: |
+          mkdir out && cd out && { gh run download "$RUN" -R "$GITHUB_REPOSITORY" -p '*check*' || true; }
+          for j in $(gh run view "$RUN" -R "$GITHUB_REPOSITORY" --json jobs -q '.jobs[]|select(.status=="completed")|.databaseId'); do gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$j/logs" | tail -c 400000 > "job-$j.txt" || true; done
+          git init -q -b checks && git add -A && git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Checks of run $RUN"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" checks
   place:
+    if: inputs.what != 'checks'
     runs-on: ubuntu-24.04
     strategy: { matrix: { include: [{ name: Yume-Mac-x86_64, branch: mac-build }, { name: Yume-Windows, branch: windows-build }] } }
     env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", NAME: "${{ matrix.name }}", BRANCH: "${{ matrix.branch }}" }

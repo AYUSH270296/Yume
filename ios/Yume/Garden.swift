@@ -141,7 +141,7 @@ struct GardenView: View {
             HStack(spacing: 3 * k) { ForEach(Board.allCases, id: \.self) { board($0, cord: true, 118 * k, 388 * k) } }
                 .frame(width: 490 * k, height: 440 * k, alignment: .top).clipped().offset(x: x0 + 710 * k, y: y0 + 524 * k)
             Look.picture("stall.webp").resizable().frame(width: 1290 * k, height: 734 * k).offset(x: x0 + 24 * k, y: y0 + 466 * k).allowsHitTesting(false).accessibilityHidden(true)
-            master(clip.wide).frame(width: 738.67 * k, height: 522.67 * k).offset(x: x0 + 221.33 * k, y: y0 + 509.33 * k).allowsHitTesting(false)
+            master(clip.wide).frame(width: 739 * k, height: 523 * k).offset(x: x0 + 221 * k, y: y0 + 509 * k).allowsHitTesting(false)
             bubble(640 * k).offset(x: x0 + 560 * k, y: y0 + 560 * k).allowsHitTesting(false)
         }.frame(width: s.width, height: s.height, alignment: .topLeading).clipped()
     }

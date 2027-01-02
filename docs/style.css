@@ -1,0 +1,52 @@
+@font-face { font-family: Pen; src: url(media/pen.woff2) format("woff2"); font-display: swap }
+:root { --mist: #cfe0b4; --paper: #f7f8ee; --ink: #14241a; --soft: #4b6247; --pine: #17412a; --leaf: #b6d86a; --rule: #b0c6ba; --seal: #a8261f }
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-behavior: smooth }
+body { margin: 0; background: var(--mist); color: var(--ink); font: 18px/1.6 system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; overflow-x: clip }
+h1, h2, h3, .load, .bars, .keys, kbd { font-family: Pen, "Hiragino Maru Gothic ProN", cursive; font-weight: 400 }
+h1, h2, h3 { line-height: 1.12; margin: 0; text-wrap: balance }
+h1 { font-size: clamp(36px, 5.2vw, 64px) } h2 { font-size: clamp(30px, 3.6vw, 46px) } h3 { font-size: 24px }
+p { margin: .7em 0 0; max-width: 60ch }
+a { color: inherit } img, video { display: block; max-width: 100%; height: auto }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--seal); outline-offset: 3px }
+section { padding: clamp(40px, 7vw, 104px) max(5vw, 16px, calc((100vw - 1240px) / 2)) }
+.garden { background: #b9d09a }
+.garden video { width: 100%; max-height: 100svh; object-fit: cover; object-position: 50% 82% }
+.first { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px clamp(24px, 5vw, 80px); align-items: start; padding-top: 0 }
+.first h1, .first p { grid-column: 1 } .first h1 { padding-top: clamp(36px, 6vw, 84px) } .first p:not(.name) { margin: 0; font-size: 20px }
+.name { display: none; margin: 0; font-size: 58px; line-height: 1; letter-spacing: .06em }
+.boards { grid-column: 2; grid-row: 1 / 4; display: flex; gap: clamp(8px, 1.4vw, 20px); justify-content: center }
+.boards a { display: block; flex: 0 1 132px; transform-origin: 50% 0; filter: drop-shadow(0 10px 10px rgb(20 40 16 / .35)) }
+@media (prefers-reduced-motion: no-preference) { .boards a { transition: transform .5s cubic-bezier(.3, 1.9, .5, 1) } .boards a:hover { transform: rotate(2.2deg) translateY(6px) } .boards a:nth-child(2):hover { transform: rotate(-2.2deg) translateY(6px) } }
+.dial { background: #2b1a0e; color: #f4efdf; padding-bottom: 0 }
+.words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 28px } .words p { margin: 0; color: #d8ccb0 }
+.set { position: relative; margin: 28px calc(50% - 50vw) 0; aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size }
+.room { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+.glass { position: absolute; left: 23.2%; top: 5.5%; width: 48%; height: 64%; border-radius: 3.2cqw / 3.2cqw; overflow: hidden; z-index: 1; background: #000 }
+.glass img { width: 100%; height: 100%; object-fit: cover }
+.glass::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(rgb(0 0 0 / .12) 0 1px, transparent 1px 3px), radial-gradient(closest-corner, transparent 62%, rgb(0 0 0 / .55)); pointer-events: none }
+.glass.off img { opacity: .12; filter: brightness(4) contrast(.4) }
+.sub { position: absolute; inset: auto 4% 6%; z-index: 1; text-align: center; color: #fff; text-shadow: 0 0 .15em #000, 0 0 .25em #000, 0 .06em .1em #000; text-wrap: balance }
+.sub span { display: block; font: 600 clamp(13px, 2.15cqw, 34px)/1.3 system-ui, sans-serif } .sub #ja { font-size: clamp(11px, 1.6cqw, 25px); font-weight: 500; margin-top: .25em } .sub [hidden] { display: none }
+#next { position: absolute; z-index: 2; left: 73%; top: 2.5%; width: 6%; height: 23%; border: 0; background: none; border-radius: 40px; cursor: pointer }
+.keys { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; padding: 22px 0 26px }
+.keys button { font: inherit; font-size: 21px; min-height: 48px; padding: 6px 22px; border: 0; border-radius: 4px; background: var(--paper); color: var(--ink); cursor: pointer }
+.keys button:hover, .keys [aria-pressed=true] { background: var(--leaf) } kbd { border: 1px solid currentColor; border-radius: 4px; padding: 0 7px; margin-left: 8px; font-size: 17px }
+.keys p { margin: 0; flex: 1 1 260px; font-size: 20px; color: #e9dfc6 }
+.green { background: var(--pine); color: #eef4e0 } .green p { color: #cddcc0 }
+.bars { display: grid; grid-template-columns: max-content 1fr; gap: 14px 22px; margin: 30px 0 26px; font-size: clamp(19px, 2vw, 25px) }
+.bars dt { align-self: center } .bars dd { margin: 0; display: flex; align-items: center; gap: 14px } .bars i { display: block; height: 20px; background: url(media/stroke.webp) 0 50% / 100% 190%; flex: 0 1 auto; min-width: 0 }
+.bars dd { white-space: nowrap }
+.house { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 4vw, 56px) } figure { margin: 0 } .house img, .house video { width: 100%; aspect-ratio: 16 / 10; object-fit: cover } .house video { object-position: 0 100% } figcaption { padding-top: 18px } figcaption h2 { margin-bottom: 6px; font-size: 32px }
+.facts { background: var(--paper) } .facts ul { list-style: none; margin: 26px 0 0; padding: 0; columns: 2; column-gap: clamp(28px, 5vw, 72px) } .facts li { break-inside: avoid; border-top: 2px solid var(--rule); padding: 14px 0 }
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(24px, 3vw, 44px); margin-top: 30px } h3 span { color: var(--seal); margin-right: 6px }
+.load { display: inline-block; margin-top: 14px; font-size: 22px; background: var(--pine); color: #f4f8e8; text-decoration: none; padding: 9px 20px; border-radius: 4px } .load:hover { background: var(--seal) }
+.ways p { font-size: 16px } pre { overflow-x: auto; background: var(--paper); padding: 10px 12px; font-size: 13px; margin: 10px 0 0 } :target { scroll-margin-top: 90px } :target h3 { color: var(--seal) }
+footer { background: var(--pine); color: #dbe7cc; padding: 34px max(5vw, 16px, calc((100vw - 1240px) / 2)); font-size: 15px } footer p { max-width: none }
+@media (max-width: 860px) {
+  .garden video { height: 82vw; object-position: 1% 100% } .name { display: block }
+  .first { display: block; padding-top: 30px } .first h1 { padding-top: 14px } .first p:not(.name) { margin-top: 14px } .boards { margin-top: 0; padding-top: 22px } .boards a { flex: 0 1 104px }
+  .set { aspect-ratio: auto; height: 86vw; margin-inline: calc(50% - 50vw) } .set .room { width: 153vw; max-width: none; height: 86vw; left: -22vw } .glass { left: 13.5vw; top: 4.73vw; width: 73.4vw; height: 55vw; border-radius: 5vw } .sub span { font-size: 4.3vw } .sub #ja { font-size: 3.5vw } #next { left: 90vw; top: 1vw; width: 10vw; height: 22vw }
+  .house, .ways { grid-template-columns: 1fr } .facts ul { columns: 1 }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }

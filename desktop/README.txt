@@ -34,7 +34,7 @@ Press J to see the Japanese that was heard under the English (with the quality J
 Translation goes into English only. A turns AI subtitles on or off, Ctrl+S saves them as .srt.
 
 PICTURE (menu > Picture)
-4:3 programmes play on an old television, seen from under a kotatsu. Other shapes get a soft glow instead of black bars.
+4:3 programmes play on an old television in a kotatsu room. Other shapes get a soft glow instead of black bars.
 K: room or larger picture, Z: zoom to fill the screen, Black bars that are part of the video itself
 are found and taken off after a few seconds; Shift+C switches that by hand.
 
@@ -45,10 +45,13 @@ Subtitles are made a while ahead (4 minutes on Light, 15 on Balanced), then the 
 Maximum uses the best model your computer can manage and prepares the whole video.
 If the picture ever stutters, Yume drops the room and the glow by itself.
 
-THEMES (menu > Theme)
-Automatic uses the rakugo theatre for samurai and jidaigeki titles, and Yume for the rest.
-It goes by file, folder, channel and group names. Greetings can be switched off there.
-"Use my own start picture" puts a PNG or JPG of yours on the start screen instead of the maiko.
+LOOK (menu > Look and greetings)
+The story stage opens for samurai and rakugo titles; it goes by file, folder, channel and group names.
+Greetings, the lady who winks and the wooden clack at the start can be switched off there.
+"My own start picture" puts a PNG or JPG of yours in place of the garden.
+
+SPACE (menu > Subtitle engines)
+Tick the engines you no longer need and delete them in one go.
 
 SETTINGS
 Windows: %LocalAppData%\Yume      Mac: ~/Library/Application Support/Yume

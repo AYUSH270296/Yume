@@ -1,53 +1,45 @@
-# Yume 夢
+<p align="center"><img src="docs/media/icon.png" width="112" alt=""></p>
+<h1 align="center">Yume ゆめ</h1>
+<p align="center">Japanese television, with the subtitles it never had.<br>For Windows, Mac and iPhone.</p>
 
-**A video and IPTV player that writes its own English subtitles.** Open a Japanese show that never had any, and Yume listens, translates and shows subtitles in time with the speech. Everything happens on your own computer.
+![The old master at his stall in the garden, with four izakaya boards](docs/screenshots/start.jpg)
 
-![Yume's start screen](docs/screenshots/start-screen.jpg)
+Open a Japanese film that never got subtitles, a live channel or a YouTube video. Yume listens, translates, and writes the English under it in time with the speech. Nothing you watch leaves your computer.
+
+**[Windows](https://github.com/AYUSH270296/Yume/raw/refs/heads/windows-build/Yume-Setup.exe)** · **[Mac with Intel](https://github.com/AYUSH270296/Yume/raw/refs/heads/mac-build/Yume-Mac-Intel.dmg)** · **[iPhone](https://github.com/AYUSH270296/Yume/raw/refs/heads/iphone-build/Yume.ipa)** ([how to install](#install))
 
 > [!IMPORTANT]
 > **Yume was made with Claude**, Anthropic's AI. A person decided what it should be and tried it on real shows; Claude wrote the code, the drawings and this text. If you would rather not install software made that way, please don't. No hard feelings.
 
-## What it does
-
-- Plays most video files, IPTV playlists (M3U), web streams and YouTube links.
-- Makes subtitles **ahead of the picture**, so they are there when the words are spoken. After a short start the video does not stop for them again.
-- Translates speech from many languages into **English**, or writes it down in the original language.
-- Remembers finished subtitles, and saves them as `.srt`.
-- Fits itself to the computer: it measures your graphics card and processor, picks a model to match, and rests when it is far enough ahead.
+## The house
 
 | | |
 |---|---|
-| ![4:3 programmes on an old television, seen from a kotatsu](docs/screenshots/kotatsu-room.jpg) **The kotatsu room.** Old 4:3 programmes play on a CRT whose light falls on the table. | ![The rakugo theatre](docs/screenshots/rakugo-theatre.jpg) **The rakugo theatre.** Samurai and period titles open with a curtain and a welcome. |
-| ![A soft glow around a wide film](docs/screenshots/soft-glow.jpg) **A soft glow** instead of black bars for other shapes. | ![Subtitle settings](docs/screenshots/subtitle-settings.jpg) **Settings** for language, translation and quality. |
+| ![An old television in a kotatsu room](docs/screenshots/room.jpg) **The kotatsu room.** 4:3 programmes play on the old set, and its light falls on the table. | ![The master on a small stage at night](docs/media/stage.jpg) **The story stage.** Samurai films and rakugo begin with the master, his fan and a fox mask. |
+| ![A menu on ruled paper over a film](docs/screenshots/menu.jpg) **Menus by hand.** Large English, small Japanese. Wide films get a soft glow instead of black bars. | ![A lady with a red fan winks](docs/media/lady.jpg) **The lady.** She reads titles. A spicy one gets a wink. She can be sent home under *Look and greetings*. |
 
-*The pictures come from the app itself, playing a demo clip made for this page.*
+*The pictures come from the app itself, playing demo clips made for this page.*
 
-## House rules of the little theatre
+## What it does
 
-Yume has opinions about what you watch. It only reads the title, it tells nobody, and it never judges. Well, hardly ever.
-
-![The older geisha hides behind her fan: My, my... how naughty!](docs/screenshots/how-naughty.jpg)
-
-- **Watching something spicy?** She will know. The senior geisha of the house slides in from the corner, looks at you over her fan and says *"My, my... how naughty!"* Then she giggles and leaves you to it. She stays fully dressed at all times. What the rest of the cast on your screen is wearing is between you and your playlist.
-- **Samurai get a curtain.** Period dramas open in a rakugo theatre, with a different host each time. Leave early and you will hear about it: *"Leaving already? Please do visit again!"*
-- **Horror gets a warning.** *"Whatever you do, don't look back."* This is not very helpful.
-- **Sport, news, music, cartoons and anime** each have their own fan in the corner. *"Go team, go! Ganbare!!"*
-- **Everything else** gets a polite *"Good evening, dear! Enjoy your show."* Long films come with a reminder about tea and snacks.
-- **Anything in 4:3** is moved to the old television in the kotatsu room. The persimmons are not for eating.
-
-Family visiting? Both the cheeky visitor and the little greetings can be switched off in the look menu (on the iPhone, under the subtitle button). She will understand. Titles are all she has to go by, so she sometimes blushes at a perfectly innocent film, and sometimes misses a guilty one.
+- Makes subtitles **ahead of the picture**, so they are there when the words are spoken. Live channels never stop to wait for them.
+- Translates speech from many languages into **English**, or writes it down as spoken. For Japanese it has an engine of its own.
+- **J** shows the Japanese it heard under the English.
+- Finished subtitles are remembered, and can be saved as `.srt`.
+- Measures your graphics card and processor, picks an engine to match, and rests when it is far enough ahead.
+- Engines you no longer need can be deleted, several at once.
 
 ## Please read this before you install
 
 **Subtitles are good, not perfect.**
 - Some videos have subtitles in the picture itself, and the two can overlap. Press **T** to move Yume's to the top.
 - A line makes no sense? Press **J** on the computer to see the Japanese that Yume heard under the English. It works with the quality **Japanese**, and is good for learning too.
-- They are made by a speech model (Whisper). Expect mistakes, above all with names, slang, songs, shouting and people talking over each other. Music shows are the hardest of all. Now and then it writes something nobody said.
+- They are made by speech engines on your computer. Expect mistakes, above all with names, slang, songs, shouting and people talking over each other. Music shows are the hardest of all. Now and then it writes something nobody said.
 - They will not match the work of a human translator. Do not rely on them for anything important.
 - Translation goes **into English only**.
 
 **It needs some patience and some power.**
-- When Yume first opens, it downloads a speech model: 252 MB, and later up to about 1.1 GB if your computer can use it. You can watch meanwhile, and an interrupted download continues where it stopped.
+- When Yume first opens, it downloads a subtitle engine: 252 MB, and later up to about 1.1 GB if your computer can use it. You can watch meanwhile, and an interrupted download continues where it stopped.
 - A video starts after a few seconds and then does not stop for subtitles; live television runs up to half a minute behind. Now and then a line comes a little late.
 - After a jump to a new place, subtitles take a few seconds, longer on old computers.
 - Making subtitles is real work. A laptop will get warmer and its battery will drain faster. *Light* mode helps.
@@ -60,14 +52,16 @@ Family visiting? Both the cheeky visitor and the little greetings can be switche
 
 ## How well has it been tested?
 
+Version 2 is new: the whole window was rewritten in Rust.
+
 | | State |
 |---|---|
-| **Windows 10/11** (64-bit) | Earlier versions were used on one laptop with Intel Iris Xe graphics. The newest version has only been checked in Wine. NVIDIA and AMD cards have not been tried. |
-| **Mac, Intel** (macOS 15 or newer) | Tried on one computer: live television plays smoothly in the television room, with subtitles for talk and songs. Subtitles run on the processor only, so expect them to be slower than on Windows. |
-| **Mac, Apple silicon** (macOS 15 or newer) | New build, not tried yet. |
-| **iPhone** (iOS 18 or newer) | Early version. Tried on one iPhone: it plays live television and writes correct English lines, but the first version paused too often. How warm the phone gets is not known yet. |
+| **Windows 10/11** (64-bit) | Version 1 was used on one laptop with Intel Iris Xe graphics. Version 2 has been checked in Wine so far. NVIDIA and AMD cards have not been tried. |
+| **Mac, Intel** (macOS 15 or newer) | Version 1 was used on one computer. Version 2 is opened and photographed on a real Mac with every build, but nobody has watched a film with it yet. |
+| **Mac, Apple silicon** | Builds, and is opened in the same way. Not tried by a person. |
+| **iPhone** (iOS 18 or newer) | Used on one iPhone. Version 2 has been checked in Apple's simulator. |
 
-If you try one of the untested ones, please open an issue and say how it went, also when it works.
+If you try one of these, please open an issue and say how it went, also when it works.
 
 ## Which computer do I need?
 
@@ -77,11 +71,13 @@ If you try one of the untested ones, please open an issue and say how it went, a
 | 8 GB, laptop from the last few years | The 252 MB or 514 MB model, on the graphics card if that is faster. |
 | 16 GB and a dedicated graphics card | Up to the largest model (1.1 GB), with almost no waiting. |
 
-## Get it or build it
+## Install
 
-Every change is built by GitHub: open the **Actions** tab, choose the latest green run and download the file under *Artifacts* (you need to be signed in to GitHub).
+- **Windows:** run `Yume-Setup.exe`. Windows does not know it yet and shows a blue warning: choose *More info*, then *Run anyway*.
+- **Mac:** drag Yume to Applications, then run `xattr -dr com.apple.quarantine /Applications/Yume.app` once in Terminal, because the app has no paid Apple certificate.
+- **iPhone:** install `Yume.ipa` with AltStore, SideStore or Sideloadly and your own Apple ID.
 
-To build your own copy, fork this repository and turn on Actions in your fork, or run the scripts yourself:
+## Build it
 
 ```sh
 scripts/build-windows.sh        # on Ubuntu 24.04 or WSL, makes dist/Yume-Setup.exe
@@ -90,10 +86,15 @@ scripts/build-mac.sh x86_64     # on an Intel Mac
 scripts/build-ios.sh            # on a Mac with Xcode, makes dist/Yume.ipa
 ```
 
-**First start on Windows:** at the blue warning choose *More info*, then *Run anyway*.
-**First start on a Mac:** drag Yume to Applications, then run `xattr -dr com.apple.quarantine /Applications/Yume.app` once in Terminal.
+| Folder | What is in it |
+|---|---|
+| `desktop/window` | The window, in Rust: garden, menus, video. The player engine (mpv) runs inside it |
+| `desktop/*.go` | The part that listens: cuts the sound into pieces, runs the engines, keeps the channel lists |
+| `desktop/japanese` | The engine for Japanese, in C++ and Rust |
+| `ios` | The iPhone app, in Swift |
+| `accuracy`, `tests` | How well it understands speech, and whether everything still works |
 
-**On an iPhone:** the `.ipa` is unsigned. Install it with AltStore, SideStore or Sideloadly, which sign it with your own Apple ID. With a free Apple ID the app stops opening after 7 days until you refresh it, and only a few apps can be installed this way at once. The recommended model needs 947 MB, plus 216 MB for a small helper model, and iOS prepares it for several minutes the first time. The new *Japanese* model needs 305 MB, is ready in seconds and understands only Japanese.
+What comes next is in [PROJECT.md](PROJECT.md).
 
 ## Privacy
 

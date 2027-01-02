@@ -24,7 +24,9 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [x] Quick subtitles after a jump, then a better model takes over
 - [x] Automatic choice of model by speed and memory; Light, Balanced and Maximum modes
 - [x] Arrows at the sides: next channel of the group, next video of the folder, back to what was watched before
-- [x] Kotatsu room with CRT, rakugo theatre, soft glow, removal of black bars inside a video
+- [x] One window, written in Rust, with the video inside it
+- [x] The garden, the master's bow, izakaya boards, menus on paper, deleting several engines at once
+- [x] Kotatsu room with CRT, story stage, soft glow, removal of black bars inside a video
 
 **Built, but not yet tried on real hardware**
 - [x] Mac with Intel processor: starts, plays, television room, live television with subtitles for talk and songs
@@ -41,7 +43,7 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [ ] Works in short bursts, then rests, and slows down when iOS reports that the phone is getting warm
 - [x] An unsigned IPA built here, for installing with AltStore, SideStore or Sideloadly
 - [ ] Tried on a real iPhone, for speed and above all for heat
-- [x] The rakugo theatre, greetings and the cheeky visitor
+- [x] The garden, the story stage and the lady who winks
 
 **Accuracy** (see [accuracy](accuracy))
 - [x] A repeatable test on Japanese speech: clean, fast, and with music and a crowd
@@ -60,7 +62,6 @@ What that means in practice: much of the testing happens in simulated surroundin
 - [ ] Music channels show the lyrics in the picture: read them instead of listening
 - [ ] Let the translator see the lines before, so that it knows who speaks (a man was made to say "I'm a good girl"). Measure it first
 - [ ] Notice text that is part of the picture, and move out of its way
-- [x] The Yume icon on the player window (seen working); in the taskbar since 1.6.1, to be confirmed
 - [ ] The computer makes the subtitles, the phone only plays them
 
 ## What it will probably never be
@@ -73,12 +74,13 @@ What that means in practice: much of the testing happens in simulated surroundin
 
 | Part | What it does |
 |---|---|
-| `desktop/*.go` | The app: opens videos, plans which piece to listen to next, starts the engines, talks to the player |
-| `desktop/assets/yume.lua`, `room.glsl` | What you see: screens, menus, the room |
-| `desktop/art/` | Programs that draw every picture |
+| `desktop/window/` | What you see, in Rust: one window with the garden, the menus, the room and the video |
+| `desktop/*.go` | The part behind it: plans which piece to listen to next, starts the engines, keeps channels and subtitles |
+| `desktop/pictures/` | The garden, the master, the lady, the boards |
+| `desktop/art/` | Programs that draw them |
 | `ios/Yume/` | The iPhone app, in Swift. Speech runs through WhisperKit, playback through mpv |
 | `scripts/` | Builds for each system |
-| mpv | Plays the video |
+| mpv | Plays the video, as a library inside the window |
 | whisper.cpp | Turns speech into text, as a separate program |
 
 A video is cut into pieces of up to 28 seconds. Each is made louder if needed, checked for speech, and given to Whisper. A cut-off sentence at the end is left for the next piece. The video does not wait. A line that is late appears as soon as it is ready.

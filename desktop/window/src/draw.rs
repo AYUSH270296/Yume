@@ -7,7 +7,7 @@ use crate::text::Label;
 const W: f32 = 1920.;
 const H: f32 = 1200.;
 const STALL: [f32; 4] = [24., 466., 1290., 734.];
-const MASTER: [f32; 4] = [221.33, 509.33, 738.67, 522.67];
+const MASTER: [f32; 4] = [221., 509., 739., 523.];
 const BOARD: [f32; 4] = [712., 524., 118., 388.]; // the first of four, each one 121 further to the right
 const OPENING: [f32; 4] = [195.7, 519.6, 1022.8, 484.];
 const INK: u32 = 0x111A12;
