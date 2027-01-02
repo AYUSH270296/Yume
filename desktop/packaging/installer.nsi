@@ -30,20 +30,18 @@ VIAddVersionKey "LegalCopyright" "See the licenses folder"
 Section "Yume" Main
   SectionIn RO
   again:
-  IfFileExists "$INSTDIR\engine\mpv.exe" 0 free
     ClearErrors
-    FileOpen $0 "$INSTDIR\engine\mpv.exe" a
-    IfErrors 0 closed
+    Delete "$INSTDIR\engine\mpv.exe" ; its name up to 1.6.1
+    Delete "$INSTDIR\engine\yume-player.exe"
+    IfErrors 0 free
       MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "Yume is still open. Please close it, then choose Retry." /SD IDCANCEL IDRETRY again
       Abort
-    closed:
-    FileClose $0
   free:
   SetOutPath "$INSTDIR"
   File "${SRC}\Yume.exe"
   File "${SRC}\README.txt"
   SetOutPath "$INSTDIR\engine"
-  File "${SRC}\engine\mpv.exe"
+  File "${SRC}\engine\yume-player.exe"
   File "${SRC}\engine\whisper-server.exe"
   File "${SRC}\engine\japanese.exe"
   File "${SRC}\engine\whisper-gpu.exe"
@@ -53,6 +51,7 @@ Section "Yume" Main
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Yume.lnk" "$INSTDIR\Yume.exe"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)' ; Windows looks at the icons again
   WriteRegStr HKCU "Software\Yume" "InstallDir" "$INSTDIR"
   ; offer Yume under "Open with" without taking over any file type
   WriteRegStr HKCU "Software\Classes\Applications\Yume.exe" "FriendlyAppName" "Yume"
@@ -75,7 +74,7 @@ SectionEnd
 Section "Uninstall"
   Delete "$INSTDIR\Yume.exe"
   Delete "$INSTDIR\README.txt"
-  Delete "$INSTDIR\engine\mpv.exe"
+  Delete "$INSTDIR\engine\yume-player.exe"
   Delete "$INSTDIR\engine\whisper-server.exe"
   Delete "$INSTDIR\engine\japanese.exe"
   Delete "$INSTDIR\engine\whisper-gpu.exe"

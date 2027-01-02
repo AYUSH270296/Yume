@@ -70,7 +70,7 @@ func dataDir() string {
 
 func tools(appDir string) (string, []string) {
 	e := filepath.Join(appDir, "engine")
-	return filepath.Join(e, "mpv.exe"), []string{filepath.Join(e, "whisper-gpu.exe"), filepath.Join(e, "whisper-server.exe"), filepath.Join(e, "whisper-basic.exe")}
+	return filepath.Join(e, "yume-player.exe"), []string{filepath.Join(e, "whisper-gpu.exe"), filepath.Join(e, "whisper-server.exe"), filepath.Join(e, "whisper-basic.exe")}
 }
 
 type openFileName struct {

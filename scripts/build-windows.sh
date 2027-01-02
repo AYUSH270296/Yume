@@ -38,7 +38,8 @@ WORK="$W" "$ROOT/scripts/japanese-pc.sh" windows "$W/app/Yume/engine/japanese.ex
 
 [ -f "$MPV_WIN" ] || curl -fsSLO "https://github.com/mpv-player/mpv/releases/download/$MPV/$MPV_WIN"
 unzip -qo "$MPV_WIN" mpv.exe -d app/Yume/engine
-python3 "$ROOT/scripts/icon.py" app/Yume/engine/mpv.exe "$ROOT/desktop/packaging/Yume.ico" # the taskbar takes the icon of the program
+mv app/Yume/engine/mpv.exe app/Yume/engine/yume-player.exe # Windows remembers icons by file name, and would go on showing mpv's
+python3 "$ROOT/scripts/icon.py" app/Yume/engine/yume-player.exe "$ROOT/desktop/packaging/Yume.ico" # the taskbar takes the icon of the program
 (cd "$ROOT/desktop/packaging" && python3 -m ziglang rc /:output-format coff /:target x64 /fo ../yume_windows_amd64.syso yume.rc)
 (cd "$ROOT/desktop" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o "$W/app/Yume/Yume.exe" .)
 rm -f "$ROOT/desktop/yume_windows_amd64.syso"
