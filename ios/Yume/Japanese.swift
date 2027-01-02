@@ -1,0 +1,249 @@
+import Foundation
+import TinyASR
+import llama
+
+/// Turns sound into subtitles. There are two kinds: Whisper, and the Japanese engine in this file.
+protocol Listener: AnyObject, Sendable {
+    var choice: ModelChoice { get }
+    /// Seconds one piece takes, learned while working.
+    var cost: Double { get }
+    /// Answers in a row that made no sense.
+    var nonsense: Int { get }
+    func stillWorks() async -> Bool
+    func close() async
+    func language(of x: [Float]) async -> (code: String, sure: Double)?
+    func transcribe(_ x: [Float], language: String, translate: Bool, hurry: Bool, music: Bool) async throws -> (cues: [Cue], complete: Bool)
+}
+
+/// The files of the Japanese engine, at fixed versions.
+struct JapaneseFiles {
+    static let tiny = "https://raw.githubusercontent.com/dkaraush/tinyasr/82df8aaa266baacd80f54f80459028dd24e55b31/models/"
+    static let all: [(name: String, from: String, bytes: Int)] = [
+        ("ja.tzf", tiny + "ja.tzf.gz", 38_764_152),
+        ("silero_vad.onnx", tiny + "silero_vad.onnx.gz", 1_936_861),
+        ("tinylid.bin", tiny + "tinylid.bin.gz", 3_878_012),
+        ("translate.gguf", "https://huggingface.co/LiquidAI/LFM2-350M-ENJP-MT-GGUF/resolve/main/LFM2-350M-ENJP-MT-Q5_K_M.gguf", 260_000_000),
+    ]
+
+    static func download(to folder: URL, _ progress: @escaping @Sendable (Double) -> Void) async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let total = Double(all.reduce(0) { $0 + $1.bytes })
+        var before = 0.0
+        for f in all {
+            let to = folder.appending(path: f.name), share = Double(f.bytes) / total, start = before
+            if !FileManager.default.fileExists(atPath: to.path) {
+                let got = try await Fetch.file(URL(string: f.from)!) { progress(start + share * $0) }
+                defer { try? FileManager.default.removeItem(at: got) }
+                let part = folder.appending(path: f.name + ".part")
+                try? FileManager.default.removeItem(at: part)
+                if f.from.hasSuffix(".gz") { try unzip(Data(contentsOf: got)).write(to: part) } else {
+                    let size = (try? FileManager.default.attributesOfItem(atPath: got.path)[.size] as? Int) ?? 0
+                    guard size > f.bytes / 2 else { throw Failure("the download of \(f.name) was not complete") }
+                    try FileManager.default.moveItem(at: got, to: part)
+                }
+                try FileManager.default.moveItem(at: part, to: to)
+            }
+            before += share
+            progress(before)
+        }
+    }
+
+    /// Unpacks a .gz file.
+    static func unzip(_ d: Data) throws -> Data {
+        let b = [UInt8](d.prefix(4096))
+        guard b.count > 18, b[0] == 0x1F, b[1] == 0x8B, b[2] == 8 else { throw Failure("a downloaded file is damaged") }
+        var at = 10
+        if b[3] & 4 != 0 { at += 2 + Int(b[10]) + Int(b[11]) << 8 }
+        for bit: UInt8 in [8, 16] where b[3] & bit != 0 { while at < b.count, b[at] != 0 { at += 1 }; at += 1 }
+        if b[3] & 2 != 0 { at += 2 }
+        let out = try (d.subdata(in: d.startIndex + at ..< d.endIndex - 8) as NSData).decompressed(using: .zlib) as Data
+        let size = d.suffix(4).enumerated().reduce(0) { $0 | Int($1.element) << (8 * $1.offset) }
+        guard out.count & 0xFFFF_FFFF == size else { throw Failure("a downloaded file is damaged") }
+        return out
+    }
+}
+
+/// Downloads one file and tells how far it is.
+final class Fetch: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let tell: @Sendable (Double) -> Void
+    private var done: CheckedContinuation<URL, Error>?
+    private init(_ t: @escaping @Sendable (Double) -> Void) { tell = t }
+    static func file(_ u: URL, _ progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+        var resume: Data?, last: Error = Failure("no answer")
+        for attempt in 0 ..< 5 { // mobile connections break: go on where it stopped
+            let f = Fetch(progress), s = URLSession(configuration: .default, delegate: f, delegateQueue: nil)
+            defer { s.finishTasksAndInvalidate() }
+            do {
+                return try await withCheckedThrowingContinuation { c in
+                    f.done = c
+                    (resume.map { s.downloadTask(withResumeData: $0) } ?? s.downloadTask(with: u)).resume()
+                }
+            } catch {
+                last = error
+                resume = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
+                try await Task.sleep(for: .seconds(attempt + 1))
+            }
+        }
+        throw last
+    }
+    func urlSession(_ s: URLSession, downloadTask: URLSessionDownloadTask, didWriteData: Int64, totalBytesWritten n: Int64, totalBytesExpectedToWrite all: Int64) { if all > 0 { tell(Double(n) / Double(all)) } }
+    func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo u: URL) {
+        let code = (t.response as? HTTPURLResponse)?.statusCode ?? 0
+        let keep = FileManager.default.temporaryDirectory.appending(path: "fetch-\(UUID().uuidString)")
+        do {
+            guard code < 400 else { throw Failure("the server answered with error \(code)") }
+            try FileManager.default.moveItem(at: u, to: keep)
+            done?.resume(returning: keep)
+        } catch { done?.resume(throwing: error) }
+        done = nil
+    }
+    func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) { if let e { done?.resume(throwing: e); done = nil } }
+}
+
+/// A small language model that only translates Japanese into English.
+final class Translator {
+    private let model: OpaquePointer, vocab: OpaquePointer
+    private var context: OpaquePointer
+    private let sampler: UnsafeMutablePointer<llama_sampler>
+    private var known: [String: String] = [:] // what was translated a moment ago, for choruses
+
+    init(_ file: URL, threads: Int32) throws {
+        llama_backend_init()
+        llama_log_set({ _, _, _ in }, nil)
+        var m = llama_model_default_params()
+        m.n_gpu_layers = 0 // the processor is fast enough, and it keeps working when iOS takes the graphics away
+        guard let model = llama_model_load_from_file(file.path, m) else { throw Failure("The translator could not be loaded.") }
+        var c = llama_context_default_params()
+        c.n_ctx = 1024; c.n_batch = 512; c.n_threads = threads; c.n_threads_batch = threads
+        guard let context = llama_init_from_model(model, c) else { llama_model_free(model); throw Failure("The translator could not be started.") }
+        self.model = model; self.context = context
+        vocab = llama_model_get_vocab(model)
+        sampler = llama_sampler_chain_init(llama_sampler_chain_default_params())
+        llama_sampler_chain_add(sampler, llama_sampler_init_greedy())
+    }
+    deinit { llama_sampler_free(sampler); llama_free(context); llama_model_free(model) }
+
+    private func tokens(_ s: String) -> [llama_token] {
+        let n = Int32(s.utf8.count)
+        var t = [llama_token](repeating: 0, count: Int(n) + 8)
+        let k = llama_tokenize(vocab, s, n, &t, Int32(t.count), false, true)
+        return k > 0 ? Array(t.prefix(Int(k))) : []
+    }
+
+    func english(_ text: String) -> String {
+        let text = String(text.prefix(300))
+        if let old = known[text] { return old }
+        var input = tokens("<|startoftext|><|im_start|>system\nTranslate to English.<|im_end|>\n<|im_start|>user\n\(text)<|im_end|>\n<|im_start|>assistant\n")
+        guard !input.isEmpty, input.count < 700 else { return "" }
+        llama_memory_clear(llama_get_memory(context), true)
+        let most = min(240, 30 + text.count * 3)
+        var bytes: [UInt8] = [], piece = [CChar](repeating: 0, count: 256)
+        guard input.withUnsafeMutableBufferPointer({ llama_decode(context, llama_batch_get_one($0.baseAddress, Int32($0.count))) }) == 0 else { return "" }
+        for _ in 0 ..< most {
+            var t = llama_sampler_sample(sampler, context, -1)
+            if llama_vocab_is_eog(vocab, t) { break }
+            let n = llama_token_to_piece(vocab, t, &piece, Int32(piece.count), 0, false)
+            if n > 0 { bytes += piece.prefix(Int(n)).map { UInt8(bitPattern: $0) } }
+            if llama_decode(context, llama_batch_get_one(&t, 1)) != 0 { break }
+        }
+        let out = String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        if known.count > 300 { known = [:] }
+        known[text] = out
+        return out
+    }
+}
+
+/// Japanese in two steps: TinyASR writes down what is said or sung, and the translator turns it into English.
+final class Japanese: Listener, @unchecked Sendable {
+    let choice: ModelChoice
+    private(set) var cost = 2.0
+    let nonsense = 0
+    private let ear: OpaquePointer
+    private let guide: OpaquePointer? // knows which language is spoken
+    private let translator: Translator
+    private let queue = DispatchQueue(label: "japanese", qos: .userInitiated)
+    private var pieces = 0
+
+    init(_ choice: ModelChoice, folder: URL) async throws {
+        self.choice = choice
+        var error = [CChar](repeating: 0, count: 512), cores: Int32 = 0, size = MemoryLayout<Int32>.size
+        // Only the fast cores of the chip: waiting for the slow ones would take longer.
+        if sysctlbyname("hw.perflevel0.physicalcpu", &cores, &size, nil, 0) != 0 || cores < 1 { cores = 2 }
+        cores = min(cores, 4)
+        guard let ear = tinyasr_load_file(folder.appending(path: "ja.tzf").path, folder.appending(path: "silero_vad.onnx").path, &error, error.count) else { throw Failure("The Japanese model could not be loaded: \(String(cString: error))") }
+        tinyasr_set_threads(ear, UInt32(cores))
+        self.ear = ear
+        let lid = (try? Data(contentsOf: folder.appending(path: "tinylid.bin"))) ?? Data()
+        guide = lid.withUnsafeBytes { tinylid_load($0.bindMemory(to: UInt8.self).baseAddress, lid.count) }
+        if let guide, let vad = try? Data(contentsOf: folder.appending(path: "silero_vad.onnx")) { _ = vad.withUnsafeBytes { tinylid_set_vad(guide, $0.bindMemory(to: UInt8.self).baseAddress, vad.count) } }
+        translator = try Translator(folder.appending(path: "translate.gguf"), threads: cores)
+        let began = Date()
+        let check = await run { $0.translator.english("今日はとても寒いですね。") }
+        Log.write(String(format: "Japanese engine: %d fast cores, test took %.1f s", cores, Date().timeIntervalSince(began)))
+        guard check.lowercased().contains("cold") else { throw Failure("The translator gives no sensible answer on this phone.") }
+    }
+    deinit { tinyasr_free(ear); if let guide { tinylid_free(guide) } }
+
+    private func run<T: Sendable>(_ work: @escaping @Sendable (Japanese) -> T) async -> T {
+        await withCheckedContinuation { c in queue.async { c.resume(returning: work(self)) } }
+    }
+    func stillWorks() async -> Bool { true }
+    func close() async { await run { _ in } } // the memory is given back when nobody uses it any more
+
+    func language(of x: [Float]) async -> (code: String, sure: Double)? {
+        await run { me in
+            guard let guide = me.guide else { return nil }
+            var name = [CChar](repeating: 0, count: 32), p: Float = 0
+            guard tinylid_detect(guide, x, x.count, "ja,en,ko,zh,es,fr,de,it,pt,ru,hi,th,vi,id", &name, name.count, &p) == 1 else { return nil }
+            return (String(cString: name), Double(p))
+        }
+    }
+
+    struct Line { var text: String; let start: Double; var end: Double }
+
+    /// What TinyASR returns, put together into sentences.
+    static func sentences(_ json: [String], music: Bool) -> [Line] {
+        struct Word: Decodable { let text: String; let start, end: Double }
+        var out: [Line] = []
+        for w in json.flatMap({ (try? JSONDecoder().decode([Word].self, from: Data($0.utf8))) ?? [] }) {
+            let t = w.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
+            if t.isEmpty { continue }
+            if var l = out.last, let c = l.text.last, !"。！？!?…".contains(c), w.start - l.end < 0.8, l.text.count + t.count < 60 {
+                l.text += t; l.end = w.end; out[out.count - 1] = l
+            } else { out.append(Line(text: t, start: w.start, end: w.end)) }
+        }
+        // From music without a voice it writes "yes" or "mm", and nothing else.
+        if music { out.removeAll { ["はい", "うん", "ん", "はいはい", "うんうん", "ああ", "あ"].contains($0.text.filter { !"。、！？!?….".contains($0) }) } }
+        return out
+    }
+
+    func transcribe(_ x: [Float], language: String, translate: Bool, hurry: Bool, music: Bool) async throws -> (cues: [Cue], complete: Bool) {
+        let began = Date()
+        let (lines, heard) = try await run { me -> Result<([Line], Double), Failure> in
+            // The voice detector knows talking, not singing. So for music everything is heard.
+            tinyasr_set_vad(me.ear, music ? 0 : 0.3, music ? 0 : 0.2)
+            var error = [CChar](repeating: 0, count: 512), json: [String] = []
+            guard let f = tinyasr_file_new(me.ear, "ja", hurry ? 1 : 0, &error, error.count) else { return .failure(Failure(String(cString: error))) }
+            defer { tinyasr_file_free(f) }
+            tinyasr_file_push(f, x, x.count)
+            while let w = tinyasr_file_next(f) { json.append(String(cString: w)) }
+            tinyasr_file_finish(f)
+            while let w = tinyasr_file_next(f) { json.append(String(cString: w)) }
+            return .success((Self.sentences(json, music: music), Date().timeIntervalSince(began)))
+        }.get()
+        let limit = Double(x.count) / Double(rate)
+        var cues: [Cue] = []
+        for l in lines {
+            try Task.checkCancellation()
+            let text = cleanText(translate ? await run { $0.translator.english(l.text) } : l.text)
+            if Log.testing { Log.write("  raw: [\(l.start)-\(l.end)] \(l.text)") }
+            if text.isEmpty || cues.suffix(2).filter({ $0.text == text }).count == 2 { continue }
+            cues += split(settle(Cue(start: min(l.start, limit), end: min(max(l.end, l.start + 0.6), limit + 1), text: text), x, music: music))
+        }
+        let took = Date().timeIntervalSince(began)
+        pieces += 1
+        if x.count > rate * 7 { cost = pieces == 1 ? took : cost * 0.5 + took * 0.5 }
+        Log.write(String(format: "  Japanese: %.1f s for %.0f s of sound, %.1f listening, %d sentences%@", took, limit, heard, lines.count, music ? ", music" : ""))
+        return (cues, true)
+    }
+}
