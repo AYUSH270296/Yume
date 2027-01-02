@@ -126,6 +126,9 @@ func main() {
 	a := &App{dir: dataDir(), quit: make(chan struct{}), engineDone: make(chan struct{}), menuPick: map[string]func(int){}, powerChanged: make(chan struct{}, 1), channel: -1,
 		cfg: Config{Subs: true, Lang: "auto", Translate: true, Model: "auto", Power: "auto", Auto: smallModel, Theme: "auto", Cheeky: true, Guests: true, Frame: "auto", Trim: true}}
 	a.mpvExe, a.whisperExes = tools(filepath.Dir(exe))
+	if d := os.Getenv("YUME_DATA"); d != "" { // for trying things out, as in the window
+		a.dir = d
+	}
 	a.models = filepath.Join(a.dir, "models")
 	pipe := ""
 	for i, v := range os.Args {

@@ -443,6 +443,7 @@ impl App {
                 Key::Named(NamedKey::Home) => m.step(-1, 1 << 20), Key::Named(NamedKey::End) => m.step(1, 1 << 20),
                 Key::Named(NamedKey::Backspace) if typing => { if cmd { m.typed.clear(); } else { m.typed.pop(); } if m.search { m.filter(); } }
                 Key::Named(NamedKey::Space) if m.ticks() => self.choose(),
+                Key::Named(NamedKey::Delete) if m.ticks() => { m.sel = m.shown.len(); self.choose(); }
                 Key::Character(c) if cmd && typing && c.eq_ignore_ascii_case("v") => { if let Ok(t) = arboard::Clipboard::new().and_then(|mut c| c.get_text()) { self.typed(&t.replace(['\n', '\r'], " ")); } }
                 Key::Character(c) if cmd && c.eq_ignore_ascii_case("q") => self.say(&["quit"]),
                 _ => if typing && !cmd { if let Some(t) = text { let t: String = t.chars().filter(|c| !c.is_control()).collect(); if !t.is_empty() { self.typed(&t); } } },
