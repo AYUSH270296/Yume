@@ -121,12 +121,32 @@ static bool latin(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= '
 // A line that is already in English, as in many songs.
 static bool foreign(const std::string &s) { size_t n = 0, all = 0; for (char c : s) { n += latin(c); all += (c & 0xC0) != 0x80 && c != ' '; } return all > 3 && n * 10 > all * 7; }
 
+// Several sentences in one go confuse the translator, so each gets its own line and its share of the time.
+static std::vector<Line> apart(const Line &l) {
+  std::vector<Line> out; size_t from = 0, n = l.text.size(); double all = (double)letters(l.text), done = 0;
+  for (size_t i = 0; i < n;) {
+    size_t k = 1; while (i + k < n && (l.text[i + k] & 0xC0) == 0x80) k++;
+    bool end = finished(l.text.substr(i, k)); i += k;
+    if (i < n) {
+      size_t m = 1; while (i + m < n && (l.text[i + m] & 0xC0) == 0x80) m++;
+      std::string next = l.text.substr(i, m);
+      if (!end || finished(next) || next == "」" || next == "』") continue;
+    }
+    std::string s = l.text.substr(from, i - from); double t = done + (double)letters(s), len = l.end - l.start;
+    size_t a = s.find_first_not_of(' ');
+    if (a != std::string::npos) out.push_back({s.substr(a), l.start + len * done / all, l.start + len * t / all});
+    done = t; from = i;
+  }
+  return out;
+}
+
 static std::vector<Line> sentences(const std::vector<Line> &all, bool music) {
   std::vector<Line> out;
   for (Line w : all) {
     size_t a = w.text.find_first_not_of(". \n"), b = w.text.find_last_not_of(". \n");
     if (a == std::string::npos) continue;
     w.text = known_words.meant(w.text.substr(a, b - a + 1));
+    for (const Line &w : apart(w))
     if (!out.empty() && !finished(out.back().text) && w.start - out.back().end < 0.8 && letters(out.back().text) + letters(w.text) < 60) {
       if (latin(out.back().text.back()) && latin(w.text[0])) out.back().text += ' '; // English words in a song
       out.back().text += w.text; out.back().end = w.end;

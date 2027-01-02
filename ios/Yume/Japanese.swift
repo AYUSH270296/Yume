@@ -253,17 +253,34 @@ final class Japanese: Listener, @unchecked Sendable {
 
     struct Line { var text: String; let start: Double; var end: Double }
 
+    /// Several sentences in one go confuse the translator, so each gets its own line and its share of the time.
+    private static func apart(_ text: String, _ start: Double, _ end: Double) -> [Line] {
+        let marks = "。！？!?…", all = Double(max(text.count, 1))
+        var out: [Line] = [], part = "", done = 0
+        let c = Array(text)
+        for i in c.indices {
+            part.append(c[i])
+            if i + 1 < c.count, !marks.contains(c[i]) || marks.contains(c[i + 1]) || "」』".contains(c[i + 1]) { continue }
+            let s = part.trimmingCharacters(in: .whitespaces)
+            if !s.isEmpty { out.append(Line(text: s, start: start + (end - start) * Double(done) / all, end: start + (end - start) * Double(i + 1) / all)) }
+            done = i + 1; part = ""
+        }
+        return out
+    }
+
     /// What TinyASR returns, put together into sentences.
     private struct Word: Decodable { let text: String; let start, end: Double }
     private static func sentences(_ words: [Word], music: Bool) -> [Line] {
         var out: [Line] = []
         for w in words {
             let t = Words.all.meant(w.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")))
-            if t.isEmpty { continue }
+            for w in apart(t, w.start, w.end) {
+            let t = w.text
             if var l = out.last, let c = l.text.last, !"。！？!?…".contains(c), w.start - l.end < 0.8, l.text.count + t.count < 60 {
                 if let a = l.text.last, let b = t.first, a.isASCII, b.isASCII, b.isLetter || b.isNumber, a.isLetter || a.isNumber || a == "," || a == "'" { l.text += " " } // English words in a song
                 l.text += t; l.end = w.end; out[out.count - 1] = l
-            } else { out.append(Line(text: t, start: w.start, end: w.end)) }
+            } else { out.append(w) }
+            }
         }
         // From music without a voice it writes "yes" or "mm", and nothing else. Someone who says it needs more than a moment.
         out.removeAll { (music || $0.end - $0.start < 0.15) && ["はい", "うん", "ん", "はいはい", "うんうん", "ああ", "あ"].contains($0.text.filter { !"。、！？!?….".contains($0) }) }
